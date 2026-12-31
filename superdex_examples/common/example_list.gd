@@ -14,5 +14,6 @@ const EXAMPLES: Array[Dictionary] = [
 	{ "scene": "res://examples/pick_and_place.tscn", "title": "Pick and place", "module": "Robotics" },
 	{ "scene": "res://examples/controllers.tscn", "title": "Controllers", "module": "Robotics" },
 	{ "scene": "res://examples/sensors.tscn", "title": "Sensors", "module": "Robotics" },
+	{ "scene": "res://examples/contacts.tscn", "title": "Contacts", "module": "Robotics" },
 	{ "scene": "res://examples/studio_scene.tscn", "title": "Scenes from SuperDex Studio", "module": "Robotics" },
 ]

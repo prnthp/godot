@@ -1,0 +1,52 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/contacts.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/bots/hands/wuji_hand2_2/right/wuji_hand2_2_right.superdex_bot" id="3"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/rubber_duck/rubber_duck.superdex_prefab" id="4"]
+
+[sub_resource type="SphereMesh" id="mesh"]
+radius = 0.012
+height = 0.024
+
+[sub_resource type="SphereShape3D" id="shape"]
+radius = 0.012
+
+[sub_resource type="StandardMaterial3D" id="material"]
+albedo_color = Color(0.15, 0.4, 0.8, 1)
+roughness = 0.4
+
+[node name="Contacts" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Contacts"
+description = "Parts of robots, prefabs and deformable objects can tell what they touch and how hard, like Godot's rigid bodies. Links turn red where they are touched."
+camera_target = Vector3(-0.05, 0.16, 0.0)
+camera_distance = 0.44
+camera_yaw = 35.0
+camera_pitch = 34.0
+substeps = 4
+max_solver_iterations = 8
+
+[node name="Hand" parent="." instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.15, 0.1)
+base_mode = 1
+contact_monitor = true
+
+[node name="Duck" parent="." instance=ExtResource("4")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, 0.23, -0.02)
+contact_monitor = true
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1, 0)
+visible = false
+mass = 0.02
+freeze = true
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ball"]
+mesh = SubResource("mesh")
+surface_material_override/0 = SubResource("material")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ball"]
+shape = SubResource("shape")

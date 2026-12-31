@@ -30,6 +30,7 @@ Then open the project with an editor that was built from this repository. The fi
 | `pick_and_place` | Grasping with friction, and a sequence of movements |
 | `controllers` | Drives with different stiffness, and a `SuperdexBotController` that holds the hand instead of joints |
 | `sensors` | `SuperdexBotSensor`: contact forces on the fingers |
+| `contacts` | `contact_monitor`: signals and forces when parts of robots, prefabs and deformable objects touch something |
 | `studio_scene` | A `.superdex_scene` file, and the objects that it can spawn |
 
 The left mouse button pulls on almost everything, including doors, robots, cloth and soft objects. `common/drag_tool.gd`
