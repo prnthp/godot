@@ -36,6 +36,8 @@
 #include "core/templates/local_vector.h"
 #include "core/templates/rid.h"
 
+#include <functional>
+
 namespace mochi {
 class Actor;
 class Scene;
@@ -51,6 +53,13 @@ public:
 		uint32_t mask = 1;
 		// Bodies and other objects.
 		HashSet<RID> exceptions;
+	};
+
+	// What an actor belongs to.
+	struct Collider {
+		RID rid;
+		ObjectID id;
+		int shape = 0;
 	};
 
 private:
@@ -70,6 +79,7 @@ public:
 	virtual void create(mochi::Scene *p_scene) = 0;
 	virtual void destroy(mochi::Scene *p_scene) = 0;
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {}
+	virtual void post_substep(mochi::Scene *p_scene, int p_index, int p_count) {}
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
 
 	// What its actors collide with, or null if they decide that themselves. Also called by the simulation.
@@ -85,6 +95,8 @@ public:
 	virtual void apply_results() {}
 	// Tells what queries call the actor with this handle. Returns false if it's not one of its actors.
 	virtual bool find_collider(uint64_t p_actor, RID &r_collider, ObjectID &r_collider_id) const { return false; }
+	// Called after `apply_results`, since the simulation only knows the handles of actors that touch each other.
+	virtual void find_contact_colliders(const std::function<bool(uint64_t, Collider &)> &p_find) {}
 	// Called on the main thread when it's safe to update nodes.
 	virtual void call_queries() {}
 };

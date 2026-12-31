@@ -42,5 +42,24 @@
 		<member name="collision_layer" type="int" setter="set_collision_layer" getter="get_collision_layer" default="1">
 			The physics layers in which raycasts, areas and characters find the actors. Whether actors touch other physics bodies doesn't depend on this, but on the contact filter that they were created with.
 		</member>
+		<member name="contact_monitor" type="bool" setter="set_contact_monitor" getter="is_contact_monitor_enabled" default="false">
+			If [code]true[/code], all actors find out what they touch, and this node emits [signal actor_body_entered] and [signal actor_body_exited] for each of them. For articulations and robots, those are their links. See also [member SuperdexActor3D.contact_monitor], which is better if only some of them matter.
+		</member>
 	</members>
+	<signals>
+		<signal name="actor_body_entered">
+			<param index="0" name="actor" type="SuperdexActor3D" />
+			<param index="1" name="body" type="Node" />
+			<description>
+				Emitted when [param actor] starts to touch another node, which can be a physics body or another [SuperdexActor3D]. If it belongs to this node as well, the signal is emitted once for both of them. Requires [member contact_monitor].
+			</description>
+		</signal>
+		<signal name="actor_body_exited">
+			<param index="0" name="actor" type="SuperdexActor3D" />
+			<param index="1" name="body" type="Node" />
+			<description>
+				Emitted when [param actor] doesn't touch another node anymore, see [signal SuperdexActor3D.body_exited]. Requires [member contact_monitor].
+			</description>
+		</signal>
+	</signals>
 </class>

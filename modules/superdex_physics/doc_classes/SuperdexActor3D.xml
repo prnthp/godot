@@ -60,6 +60,35 @@
 				Returns the angular velocity in radians per second.
 			</description>
 		</method>
+		<method name="get_colliding_bodies" qualifiers="const">
+			<return type="Node3D[]" />
+			<description>
+				Returns the nodes that the actor touched during the last physics step, which can be physics bodies and other [SuperdexActor3D]s. Requires [member contact_monitor] or [member SuperdexActorGroup3D.contact_monitor].
+			</description>
+		</method>
+		<method name="get_contact_force" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="body" type="Node" default="null" />
+			<description>
+				Returns the total force in newtons on the actor from everything that it touches, or only from [param body] if it's set. This is the average over the last physics step, so it includes short impacts. Requires a contact monitor like [method get_colliding_bodies].
+			</description>
+		</method>
+		<method name="get_contact_points" qualifiers="const">
+			<return type="Dictionary[]" />
+			<param index="0" name="body" type="Node" default="null" />
+			<description>
+				Returns the points where the actor touches other objects at the end of the last physics step, or only those with [param body] if it's set. Requires a contact monitor like [method get_colliding_bodies]. Each dictionary contains the following, in global coordinates:
+				- [code]position[/code]: The position on the surface of this actor.
+				- [code]normal[/code]: The direction away from the other object.
+				- [code]force[/code]: The force on this actor in newtons.
+				- [code]velocity[/code]: The velocity of this actor at that position, relative to the other object.
+				- [code]collider[/code]: The other node, or [code]null[/code] if there is none.
+				- [code]collider_id[/code]: The other node's instance ID.
+				- [code]rid[/code]: The [RID] of the other physics body. It's invalid for deformable actors.
+				- [code]shape[/code]: The index of the other body's shape. Always [code]0[/code] for Superdex actors.
+				[b]Note:[/b] Superdex checks many points on each surface, so there can be hundreds of them. Use [method get_contact_force] if only the total matters.
+			</description>
+		</method>
 		<method name="get_linear_velocity" qualifiers="const">
 			<return type="Vector3" />
 			<description>
@@ -110,7 +139,26 @@
 		<member name="actor_path" type="String" setter="set_actor_path" getter="get_actor_path" default="&quot;&quot;">
 			The path of the actor within the prefab, see [method SuperdexPrefab.get_actor_paths].
 		</member>
+		<member name="contact_monitor" type="bool" setter="set_contact_monitor" getter="is_contact_monitor_enabled" default="false">
+			If [code]true[/code], the actor finds out what it touches. It emits [signal body_entered] and [signal body_exited], and methods such as [method get_contact_force] work.
+			For an articulation, this includes everything that its links touch, except for each other. Links can also be monitored on their own.
+			[b]Note:[/b] Superdex doesn't report the contacts of static actors, including fixed links such as the base of many robots, or of planes. Monitor what touches them instead.
+		</member>
 	</members>
+	<signals>
+		<signal name="body_entered">
+			<param index="0" name="body" type="Node" />
+			<description>
+				Emitted when the actor starts to touch another node, which can be a physics body or another [SuperdexActor3D]. Requires [member contact_monitor].
+			</description>
+		</signal>
+		<signal name="body_exited">
+			<param index="0" name="body" type="Node" />
+			<description>
+				Emitted when the actor doesn't touch another node anymore. This also happens if either of them is removed from the scene tree, or if [member contact_monitor] is disabled in the meantime. Requires [member contact_monitor].
+			</description>
+		</signal>
+	</signals>
 	<constants>
 		<constant name="TYPE_NONE" value="0" enum="Type">
 			The actor isn't simulated.

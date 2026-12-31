@@ -50,6 +50,7 @@
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "scene/resources/3d/primitive_meshes.h"
+#include "scene/scene_string_names.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "tests/test_macros.h"
 #include "tests/test_tools.h"
@@ -1492,6 +1493,162 @@ TEST_CASE("[SuperdexPhysics] Debug drawing") {
 	CHECK(world.get_position(body).x == doctest::Approx(5.0));
 }
 
+static const SuperdexActorGroup::Contact *find_contact(const SuperdexActorGroup::ActorState &p_state, ObjectID p_collider) {
+	for (const SuperdexActorGroup::Contact &contact : p_state.contacts) {
+		if (contact.collider.id == p_collider) {
+			return &contact;
+		}
+	}
+	return nullptr;
+}
+
+TEST_CASE("[SuperdexPhysics] Actors report their contacts") {
+	const String folder = write_test_prefab();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->load_file(folder.path_join("main.mochi_prefab")) == OK);
+	// The articulation, its base and door, and a box of 25 kg.
+	const LocalVector<ObjectID> ids = { ObjectID(uint64_t(1)), ObjectID(uint64_t(2)), ObjectID(uint64_t(3)), ObjectID(uint64_t(4)) };
+	const ObjectID floor_id(uint64_t(5));
+	const ObjectID weight_id(uint64_t(6));
+	const ObjectID support_id(uint64_t(8));
+
+	World world;
+	const Transform3D transform(Basis(Vector3(1, 0, 0), -Math::PI / 2.0), Vector3(0, 3, 0));
+	Ref<SuperdexActorGroup> group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_prefab_builder(prefab, transform, 1.0))));
+	group->set_colliders(ids);
+	world.get_space()->add_object(group);
+	const RID floor = world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(1, 0.2, 0.4)), Vector3(1.2, 3.6, -0.1));
+	world.server->body_attach_object_instance_id(floor, floor_id);
+	const RID weight = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(0.1, 0.1, 0.1)), Vector3(1.3, 3.31, 0));
+	world.server->body_set_param(weight, PS3DE::BODY_PARAM_MASS, 2.0);
+	world.server->body_attach_object_instance_id(weight, weight_id);
+	// Holds the end of the door, with the weight on top.
+	const RID support = world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(0.1, 0.2, 0.4)), Vector3(1.55, 2.64, 0));
+	world.server->body_attach_object_instance_id(support, support_id);
+
+	// Only if they should.
+	world.step(120);
+	for (int i = 0; i < 4; i++) {
+		CHECK(group->get_state(i).contacts.is_empty());
+	}
+	group->set_contact_monitor(3, true);
+	world.step(2);
+	CHECK(group->get_state(1).contacts.is_empty());
+	REQUIRE(group->get_state(3).contacts.size() == 1);
+	const SuperdexActorGroup::Contact on_floor = group->get_state(3).contacts[0];
+	CHECK(on_floor.collider.id == floor_id);
+	CHECK(on_floor.collider.rid == floor);
+	CHECK(on_floor.force.distance_to(Vector3(0, 25 * 9.8, 0)) < 1.0);
+	REQUIRE(on_floor.points.size() > 0);
+	Vector3 sum;
+	for (const SuperdexActorGroup::ContactPoint &point : on_floor.points) {
+		sum += point.force;
+		CHECK(point.position.y == doctest::Approx(3.7).epsilon(0.002));
+		CHECK(point.normal.is_equal_approx(Vector3(0, 1, 0)));
+		CHECK(point.velocity.length() < 0.01);
+	}
+	CHECK(sum.distance_to(on_floor.force) < 1.0);
+
+	// What the links touch belongs to the articulation too, but only the requested ones tell.
+	group->set_contact_monitor(3, false);
+	group->set_contact_monitor(0, true);
+	world.step(2);
+	CHECK(group->get_state(3).contacts.is_empty());
+	CHECK(group->get_state(1).contacts.is_empty());
+	const SuperdexActorGroup::ActorState hinge = group->get_state(0);
+	REQUIRE(hinge.contacts.size() == 2);
+	CHECK(find_contact(hinge, support_id) != nullptr);
+	const SuperdexActorGroup::Contact *on_links = find_contact(hinge, weight_id);
+	REQUIRE(on_links != nullptr);
+	CHECK(on_links->force.distance_to(Vector3(0, -2 * 9.8, 0)) < 0.2);
+	CHECK(on_links->points[0].normal.distance_to(Vector3(0, -1, 0)) < 0.05);
+	group->set_contact_monitor(2, true);
+	world.step(2);
+	CHECK(find_contact(group->get_state(2), weight_id) != nullptr);
+
+	// Also if nothing has moved for a while.
+	group->set_contact_monitor(3, true);
+	world.step(600);
+	CHECK(find_contact(group->get_state(2), weight_id) != nullptr);
+	CHECK(find_contact(group->get_state(3), floor_id) != nullptr);
+
+	// It still works for new actors, which start above what they touch.
+	group->rebuild_actors(make_prefab_builder(prefab, transform, 1.0));
+	world.step();
+	CHECK(group->get_state(3).contacts.is_empty());
+	world.step(60);
+	CHECK(find_contact(group->get_state(3), floor_id) != nullptr);
+	CHECK(find_contact(group->get_state(2), weight_id) != nullptr);
+
+	// Another one falls on top of the box, and both know about it.
+	const Ref<FileAccess> file = FileAccess::open(folder.path_join("crate.mochi_prefab"), FileAccess::WRITE);
+	file->store_string(R"({ "actors": { "rigid": [{ "name": "crate", "density": 500, "shape": "./box.mochi.h5", "colliderType": "Sdf" }] } })");
+	file->close();
+	Ref<SuperdexPrefab> crate;
+	crate.instantiate();
+	REQUIRE(crate->load_file(folder.path_join("crate.mochi_prefab")) == OK);
+	Ref<SuperdexActorGroup> other = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_prefab_builder(crate, Transform3D(transform.basis, Vector3(1.2, 4.5, -0.1)), 1.0))));
+	const ObjectID other_id(uint64_t(9));
+	other->set_colliders({ other_id });
+	other->set_contact_monitor(0, true);
+	world.get_space()->add_object(other);
+	world.step(40);
+	const SuperdexActorGroup::ActorState below = group->get_state(3);
+	const SuperdexActorGroup::ActorState above = other->get_state(0);
+	REQUIRE(find_contact(below, other_id) != nullptr);
+	REQUIRE(find_contact(above, ids[3]) != nullptr);
+	CHECK(find_contact(above, ids[3])->force.distance_to(Vector3(0, 25 * 9.8, 0)) < 2.0);
+	CHECK(find_contact(below, other_id)->force.distance_to(-find_contact(above, ids[3])->force) < 0.1);
+	CHECK(find_contact(below, floor_id)->force.distance_to(Vector3(0, 50 * 9.8, 0)) < 4.0);
+
+	// Planes can't report contacts, but others report them.
+	const RID ground = world.add_ground();
+	const ObjectID ground_id(uint64_t(7));
+	world.server->body_attach_object_instance_id(ground, ground_id);
+	world.rids.erase(floor);
+	world.server->free_rid(floor);
+	world.step(2);
+	CHECK(find_contact(group->get_state(3), floor_id) == nullptr);
+	bool touched_ground = false;
+	for (int i = 0; i < 90; i++) {
+		world.step();
+		touched_ground = touched_ground || find_contact(group->get_state(3), ground_id) != nullptr;
+	}
+	CHECK(touched_ground);
+
+	world.get_space()->remove_object(group);
+	world.get_space()->remove_object(other);
+	world.step();
+}
+
+TEST_CASE("[SuperdexPhysics] Contact forces are the average of all substeps") {
+	World world;
+	const int previous_substeps = SuperdexProjectSettings::substeps;
+	SuperdexProjectSettings::substeps = 4;
+	const String folder = write_test_prefab();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->load_file(folder.path_join("main.mochi_prefab")) == OK);
+	Ref<SuperdexActorGroup> group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_prefab_builder(prefab, Transform3D(), 1.0))));
+	group->set_contact_monitor(3, true);
+	world.get_space()->add_object(group);
+	const RID floor = world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(2, 0.2, 2)), Vector3(1.2, -2, 1));
+	CHECK(floor.is_valid());
+	// The forces of the whole fall add up to what stops it.
+	Vector3 impulse;
+	for (int i = 0; i < 180; i++) {
+		world.step();
+		for (const SuperdexActorGroup::Contact &contact : group->get_state(3).contacts) {
+			impulse += contact.force * STEP;
+		}
+	}
+	CHECK(impulse.y == doctest::Approx(25 * 9.8 * 180 * STEP).epsilon(0.02));
+	SuperdexProjectSettings::substeps = previous_substeps;
+	world.get_space()->remove_object(group);
+	world.step();
+}
+
 TEST_CASE("[SuperdexPhysics] Planes don't report contacts themselves") {
 	World world;
 	world.add_ground();
@@ -1505,6 +1662,121 @@ TEST_CASE("[SuperdexPhysics] Planes don't report contacts themselves") {
 	world.step(2);
 	CHECK_FALSE(errors.has_error);
 	CHECK(world.get_position(body).y == doctest::Approx(0.5).epsilon(0.02));
+}
+
+// Without a simulation, since a whole server would replace the one of the scene tree.
+struct ContactScene {
+	SuperdexActor3D *actor = memnew(SuperdexActor3D);
+	Node3D *first = memnew(Node3D);
+	Node3D *second = memnew(Node3D);
+
+	ContactScene() {
+		first->set_name("first");
+		second->set_name("second");
+		for (Node *node : { (Node *)actor, (Node *)first, (Node *)second }) {
+			SceneTree::get_singleton()->get_root()->add_child(node);
+		}
+	}
+	~ContactScene() {
+		memdelete(actor);
+		memdelete(second);
+	}
+
+	void touch(const LocalVector<Node3D *> &p_nodes) {
+		SuperdexActorGroup::ActorState state;
+		for (const Node3D *node : p_nodes) {
+			SuperdexActorGroup::Contact contact;
+			contact.collider.id = node->get_instance_id();
+			contact.force = Vector3(0, 1, 0);
+			contact.points.push_back(SuperdexActorGroup::ContactPoint());
+			state.contacts.push_back(contact);
+		}
+		actor->update_state(state);
+		actor->update_contacts();
+	}
+};
+
+TEST_CASE("[SceneTree][SuperdexPhysics] Actor nodes tell what they touch") {
+	ContactScene scene;
+	SIGNAL_WATCH(scene.actor, SceneStringName(body_entered));
+	SIGNAL_WATCH(scene.actor, SceneStringName(body_exited));
+	ERR_PRINT_OFF;
+	CHECK(scene.actor->get_colliding_bodies().is_empty()); // It isn't enabled.
+	ERR_PRINT_ON;
+	scene.actor->set_contact_monitor(true);
+	const Array first_only = { { scene.first } };
+	const Array second_only = { { scene.second } };
+
+	scene.touch({ scene.first });
+	SIGNAL_CHECK(SceneStringName(body_entered), first_only);
+	SIGNAL_CHECK_FALSE(SceneStringName(body_exited));
+	scene.touch({ scene.first, scene.second });
+	SIGNAL_CHECK(SceneStringName(body_entered), second_only);
+	CHECK(scene.actor->get_colliding_bodies().size() == 2);
+	CHECK(scene.actor->get_contact_force() == Vector3(0, 2, 0));
+	CHECK(scene.actor->get_contact_force(scene.first) == Vector3(0, 1, 0));
+	CHECK(scene.actor->get_contact_points().size() == 2);
+	const TypedArray<Dictionary> points = scene.actor->get_contact_points(scene.second);
+	REQUIRE(points.size() == 1);
+	CHECK(Dictionary(points[0])["collider"] == Variant(scene.second));
+	scene.touch({ scene.first, scene.second });
+	SIGNAL_CHECK_FALSE(SceneStringName(body_entered));
+
+	SUBCASE("Contacts end") {
+		scene.touch({ scene.second });
+		SIGNAL_CHECK(SceneStringName(body_exited), first_only);
+		scene.actor->set_contact_monitor(false);
+		SIGNAL_CHECK(SceneStringName(body_exited), second_only);
+		memdelete(scene.first);
+	}
+
+	SUBCASE("Bodies leave the scene tree") {
+		scene.first->get_parent()->remove_child(scene.first);
+		SIGNAL_CHECK(SceneStringName(body_exited), first_only);
+		CHECK(scene.actor->get_colliding_bodies().size() == 1);
+		// From a step that started before.
+		scene.touch({ scene.first, scene.second });
+		SIGNAL_CHECK_FALSE(SceneStringName(body_entered));
+		memdelete(scene.first);
+		scene.touch({ scene.second });
+		SIGNAL_CHECK_FALSE(SceneStringName(body_exited));
+	}
+
+	SUBCASE("The actor stops being simulated") {
+		scene.actor->unbind_actor();
+		const Array both = { { scene.first }, { scene.second } };
+		SIGNAL_CHECK(SceneStringName(body_exited), both);
+		CHECK(scene.actor->get_colliding_bodies().is_empty());
+		memdelete(scene.first);
+	}
+
+	SUBCASE("The node above listens as well") {
+		SuperdexPrefab3D *group = memnew(SuperdexPrefab3D);
+		SIGNAL_WATCH(group, "actor_body_entered");
+		SIGNAL_WATCH(group, "actor_body_exited");
+		scene.actor->set_contact_listener(group->get_instance_id());
+		const Array both = { { scene.actor, scene.first }, { scene.actor, scene.second } };
+		SIGNAL_CHECK("actor_body_entered", both);
+		SIGNAL_CHECK_FALSE(SceneStringName(body_entered));
+		const Array expected = { { scene.actor, scene.first } };
+		scene.touch({ scene.second });
+		SIGNAL_CHECK("actor_body_exited", expected);
+		SIGNAL_CHECK_FALSE("actor_body_entered");
+		SIGNAL_CHECK(SceneStringName(body_exited), first_only);
+		scene.actor->set_contact_monitor(false);
+		SIGNAL_CHECK(SceneStringName(body_exited), second_only);
+		SIGNAL_CHECK_FALSE("actor_body_exited");
+		scene.touch({ scene.first, scene.second });
+		SIGNAL_CHECK("actor_body_entered", expected);
+		SIGNAL_CHECK_FALSE(SceneStringName(body_entered));
+		CHECK(scene.actor->get_colliding_bodies().size() == 2);
+		SIGNAL_UNWATCH(group, "actor_body_entered");
+		SIGNAL_UNWATCH(group, "actor_body_exited");
+		memdelete(group);
+		memdelete(scene.first);
+	}
+	SIGNAL_UNWATCH(scene.actor, SceneStringName(body_entered));
+	SIGNAL_UNWATCH(scene.actor, SceneStringName(body_exited));
 }
 
 TEST_CASE("[SceneTree][SuperdexPhysics] Debugger node") {

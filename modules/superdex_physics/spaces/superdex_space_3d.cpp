@@ -212,6 +212,22 @@ void SuperdexSpace3D::_apply_results() {
 	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
 		object->apply_results();
 	}
+	const auto find_collider = [this](uint64_t p_actor, SuperdexSpaceObject::Collider &r_collider) {
+		if (simulation.find_body(p_actor, r_collider.rid, r_collider.shape)) {
+			SuperdexBody3D **collider = bodies.getptr(r_collider.rid);
+			r_collider.id = collider != nullptr ? (*collider)->get_instance_id() : ObjectID();
+			return true;
+		}
+		for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
+			if (object->find_collider(p_actor, r_collider.rid, r_collider.id)) {
+				return true;
+			}
+		}
+		return false;
+	};
+	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
+		object->find_contact_colliders(find_collider);
+	}
 	for (SuperdexBodyState &state : states) {
 		for (SuperdexContact &contact : state.contacts) {
 			if (contact.collider.is_valid()) {

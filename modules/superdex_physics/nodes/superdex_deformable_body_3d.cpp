@@ -141,6 +141,7 @@ void SuperdexDeformableBody3D::_destroy() {
 void SuperdexDeformableBody3D::_update_actor() {
 	if (is_inside_tree() && is_active() && group->get_actor_count() == 1) {
 		update_state(group->get_state(0));
+		update_contacts();
 	}
 }
 

@@ -225,4 +225,6 @@ public:
 
 	// The actors of a body. Dynamic ones have a single actor that moves all others.
 	mochi::Actor *get_actor(RID p_body) const;
+	// Which body and shape an actor belongs to. Returns false if it's part of something else.
+	bool find_body(uint64_t p_actor, RID &r_body, int &r_shape) const;
 };

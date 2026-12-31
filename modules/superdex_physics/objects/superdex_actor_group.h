@@ -91,6 +91,27 @@ public:
 		PackedVector3Array faces;
 	};
 
+	// In global coordinates, from the perspective of the actor that it belongs to.
+	struct ContactPoint {
+		Vector3 position;
+		// Away from the other object.
+		Vector3 normal;
+		Vector3 force;
+		// How fast the actor moves there, relative to the other object.
+		Vector3 velocity;
+	};
+
+	// Everything between one of the actors and another one that it touched during the last step.
+	struct Contact {
+		// Superdex's handle.
+		uint64_t actor = 0;
+		Collider collider;
+		// The average over the whole step, so that short impacts aren't missed.
+		Vector3 force;
+		// At the end of the step. Empty if they don't touch anymore.
+		LocalVector<ContactPoint> points;
+	};
+
 	struct ActorState {
 		Transform3D transform;
 		Vector3 linear_velocity;
@@ -102,6 +123,8 @@ public:
 		PackedVector3Array normals;
 		// Everything that can be pinned, relative to the transform. This includes what's inside of soft actors.
 		PackedVector3Array points;
+		// Only for actors with a contact monitor.
+		LocalVector<Contact> contacts;
 	};
 
 	// What else happens on the simulation's thread, for actors that belong to something bigger.
@@ -184,6 +207,11 @@ private:
 	ContactFilter step_filter;
 	bool has_filter = false;
 	RID rid;
+	HashSet<int> step_monitored;
+	// Superdex only reports contacts of actors with one of these, by index.
+	HashMap<int, uint64_t> contact_queries;
+	// For the current step.
+	HashMap<int, LocalVector<Contact>> new_contacts;
 
 	// Bodies in the query server. Only used by the physics server.
 	struct QueryBody {
@@ -211,6 +239,7 @@ private:
 	bool rebuild_requested = false;
 	bool keep_state_requested = false;
 	ContactFilter filter;
+	HashSet<int> monitored;
 
 	void _add_actor(mochi::Scene *p_scene, mochi::Actor *p_actor, bool p_is_link, const String &p_link_name);
 	void _read_state(uint32_t p_index);
@@ -229,6 +258,10 @@ private:
 	void _apply_link_forces(double p_step, bool p_with_impulses);
 	void _apply_joint_forces(int p_actor);
 	void _apply_changes(mochi::Scene *p_scene, double p_step, int p_index, int p_count);
+	// Links and soft actors that are attached to them. Empty for everything but articulated actors.
+	LocalVector<int> _get_articulation_parts(int p_index) const;
+	LocalVector<Contact> _get_contacts(int p_index) const;
+	void _update_contact_queries();
 	void _create_query_bodies();
 	void _free_query_bodies();
 
@@ -240,6 +273,7 @@ public:
 	virtual void create(mochi::Scene *p_scene) override;
 	virtual void destroy(mochi::Scene *p_scene) override;
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) override;
+	virtual void post_substep(mochi::Scene *p_scene, int p_index, int p_count) override;
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) override;
 	virtual const ContactFilter *get_contact_filter() const override { return has_filter ? &step_filter : nullptr; }
 	virtual void get_actors(LocalVector<mochi::Actor *> &r_actors) const override { r_actors = LocalVector<mochi::Actor *>(actors); }
@@ -249,6 +283,7 @@ public:
 	virtual void send_commands(int p_ticks) override;
 	virtual void apply_results() override;
 	virtual bool find_collider(uint64_t p_actor, RID &r_collider, ObjectID &r_collider_id) const override;
+	virtual void find_contact_colliders(const std::function<bool(uint64_t, Collider &)> &p_find) override;
 	virtual void call_queries() override;
 
 	// Called without arguments on the main thread after each step.
@@ -257,6 +292,9 @@ public:
 	// What raycasts, areas and characters find, with an object for each actor.
 	void set_colliders(const LocalVector<ObjectID> &p_colliders);
 	void set_collision_layer(uint32_t p_layer);
+	// Whether the state of an actor includes its contacts. Those of articulated actors are
+	// what their links touch, except for each other.
+	void set_contact_monitor(int p_index, bool p_enabled);
 
 	// False until the first step after it was added to a space finished.
 	bool is_ready() const;

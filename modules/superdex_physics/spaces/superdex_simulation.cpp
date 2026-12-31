@@ -794,6 +794,9 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 		}
 		scene->Step(substep);
 		statistics.steps++;
+		for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
+			object->post_substep(scene, i, count);
+		}
 		statistics.solver_time += scene->GetPerformanceStats().solveStepDurationSec;
 		statistics.solver_iterations = MAX(statistics.solver_iterations, scene->GetSolverStats().maxNonLinearIters);
 	}
@@ -810,6 +813,16 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 	for (const KeyValue<RID, Body *> &E : bodies) {
 		_read_state(E.value, p_step.tick_duration * p_step.ticks, p_step.tick_duration, r_states);
 	}
+}
+
+bool SuperdexSimulation::find_body(uint64_t p_actor, RID &r_body, int &r_shape) const {
+	const Pair<Body *, int> *owner = actor_owners.getptr(p_actor);
+	if (owner == nullptr) {
+		return false;
+	}
+	r_body = owner->first->rid;
+	r_shape = owner->second;
+	return true;
 }
 
 mochi::Actor *SuperdexSimulation::get_actor(RID p_body) const {

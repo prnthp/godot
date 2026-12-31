@@ -30,18 +30,22 @@
 
 #include "superdex_actor_3d.h"
 
+#include "core/object/callable_mp.h"
 #include "core/object/class_db.h"
+#include "scene/scene_string_names.h"
 
 void SuperdexActor3D::bind_actor(const Ref<SuperdexActorGroup> &p_group, int p_index, real_t p_scale) {
 	group = p_group;
 	index = p_index;
 	actor_scale = p_scale;
+	_contact_monitor_changed();
 }
 
 void SuperdexActor3D::unbind_actor() {
 	group.unref();
 	index = -1;
 	state = SuperdexActorGroup::ActorState();
+	_clear_contacts();
 }
 
 void SuperdexActor3D::update_state(const SuperdexActorGroup::ActorState &p_state) {
@@ -115,6 +119,178 @@ void SuperdexActor3D::apply_torque_impulse(const Vector3 &p_impulse) {
 	APPLY(apply_torque_impulse, p_impulse);
 }
 
+/* Contacts */
+
+void SuperdexActor3D::_contact_monitor_changed() {
+	const bool enabled = contact_monitor || contact_listener.is_valid();
+	if (group.is_valid()) {
+		group->set_contact_monitor(index, enabled);
+	}
+	if (!enabled) {
+		state.contacts.clear();
+		_clear_contacts();
+	}
+}
+
+void SuperdexActor3D::set_contact_monitor(bool p_enabled) {
+	if (contact_monitor == p_enabled) {
+		return;
+	}
+	const HashSet<ObjectID> previous(touching);
+	contact_monitor = p_enabled;
+	_contact_monitor_changed();
+	const ObjectID id = get_instance_id();
+	for (const ObjectID &body : previous) {
+		_emit_contact(id, true, ObjectID(), body, p_enabled);
+	}
+}
+
+void SuperdexActor3D::set_contact_listener(ObjectID p_node) {
+	if (contact_listener == p_node) {
+		return;
+	}
+	const HashSet<ObjectID> previous(touching);
+	const ObjectID previous_listener = contact_listener;
+	contact_listener = p_node;
+	_contact_monitor_changed();
+	const ObjectID id = get_instance_id();
+	for (const ObjectID &body : previous) {
+		_emit_contact(id, false, previous_listener, body, false);
+		_emit_contact(id, false, p_node, body, true);
+	}
+}
+
+void SuperdexActor3D::_watch_body(ObjectID p_body, bool p_enabled) {
+	Node *node = ObjectDB::get_instance<Node>(p_body);
+	if (node == nullptr) {
+		return;
+	}
+	const Callable callable = callable_mp(this, &SuperdexActor3D::_body_exiting_tree).bind(p_body);
+	if (p_enabled) {
+		node->connect(SceneStringName(tree_exiting), callable);
+	} else {
+		node->disconnect(SceneStringName(tree_exiting), callable);
+	}
+}
+
+void SuperdexActor3D::_body_exiting_tree(ObjectID p_body) {
+	if (touching.erase(p_body)) {
+		_watch_body(p_body, false);
+		_emit_contact(get_instance_id(), contact_monitor, contact_listener, p_body, false);
+	}
+}
+
+void SuperdexActor3D::_emit_contact(ObjectID p_actor, bool p_tell_actor, ObjectID p_listener, ObjectID p_body, bool p_entered) {
+	SuperdexActor3D *actor = ObjectDB::get_instance<SuperdexActor3D>(p_actor);
+	Node *body = ObjectDB::get_instance<Node>(p_body);
+	if (actor == nullptr || body == nullptr) {
+		return;
+	}
+	if (p_tell_actor) {
+		actor->emit_signal(p_entered ? SceneStringName(body_entered) : SceneStringName(body_exited), body);
+	}
+	Object *listener = ObjectDB::get_instance(p_listener);
+	// The first signal might have removed them.
+	actor = ObjectDB::get_instance<SuperdexActor3D>(p_actor);
+	body = ObjectDB::get_instance<Node>(p_body);
+	if (listener != nullptr && actor != nullptr && body != nullptr) {
+		listener->emit_signal(p_entered ? SNAME("actor_body_entered") : SNAME("actor_body_exited"), actor, body);
+	}
+}
+
+void SuperdexActor3D::_clear_contacts() {
+	const HashSet<ObjectID> previous(touching);
+	touching.clear();
+	for (const ObjectID &id : previous) {
+		_watch_body(id, false);
+	}
+	const ObjectID id = get_instance_id();
+	const ObjectID listener = contact_listener;
+	const bool tell_actor = contact_monitor;
+	for (const ObjectID &body : previous) {
+		_emit_contact(id, tell_actor, listener, body, false);
+	}
+}
+
+void SuperdexActor3D::update_contacts() {
+	HashSet<ObjectID> current;
+	for (const SuperdexActorGroup::Contact &contact : state.contacts) {
+		const Node *node = ObjectDB::get_instance<Node>(contact.collider.id);
+		// The results of a step can be older than changes to the scene tree.
+		if (node != nullptr && node->is_inside_tree()) {
+			current.insert(contact.collider.id);
+		}
+	}
+	LocalVector<Pair<ObjectID, bool>> changes;
+	for (const ObjectID &id : touching) {
+		if (!current.has(id)) {
+			changes.push_back({ id, false });
+		}
+	}
+	for (const ObjectID &id : current) {
+		if (!touching.has(id)) {
+			changes.push_back({ id, true });
+		}
+	}
+	touching = current;
+	for (const Pair<ObjectID, bool> &change : changes) {
+		_watch_body(change.first, change.second);
+	}
+	const ObjectID id = get_instance_id();
+	const ObjectID listener = contact_listener;
+	const bool tell_actor = contact_monitor;
+	for (const Pair<ObjectID, bool> &change : changes) {
+		_emit_contact(id, tell_actor, listener, change.first, change.second);
+	}
+}
+
+TypedArray<Node3D> SuperdexActor3D::get_colliding_bodies() const {
+	ERR_FAIL_COND_V_MSG(!contact_monitor && contact_listener.is_null(), TypedArray<Node3D>(), "Enable the contact monitor to find out what the actor touches.");
+	TypedArray<Node3D> bodies;
+	for (const ObjectID &id : touching) {
+		Node3D *node = ObjectDB::get_instance<Node3D>(id);
+		if (node != nullptr) {
+			bodies.push_back(node);
+		}
+	}
+	return bodies;
+}
+
+Vector3 SuperdexActor3D::get_contact_force(Node *p_body) const {
+	ERR_FAIL_COND_V_MSG(!contact_monitor && contact_listener.is_null(), Vector3(), "Enable the contact monitor to find out what the actor touches.");
+	Vector3 force;
+	for (const SuperdexActorGroup::Contact &contact : state.contacts) {
+		if (p_body == nullptr || contact.collider.id == p_body->get_instance_id()) {
+			force += contact.force;
+		}
+	}
+	return force;
+}
+
+TypedArray<Dictionary> SuperdexActor3D::get_contact_points(Node *p_body) const {
+	ERR_FAIL_COND_V_MSG(!contact_monitor && contact_listener.is_null(), TypedArray<Dictionary>(), "Enable the contact monitor to find out what the actor touches.");
+	TypedArray<Dictionary> points;
+	for (const SuperdexActorGroup::Contact &contact : state.contacts) {
+		if (p_body != nullptr && contact.collider.id != p_body->get_instance_id()) {
+			continue;
+		}
+		Object *collider = ObjectDB::get_instance(contact.collider.id);
+		for (const SuperdexActorGroup::ContactPoint &point : contact.points) {
+			Dictionary values;
+			values["position"] = point.position;
+			values["normal"] = point.normal;
+			values["force"] = point.force;
+			values["velocity"] = point.velocity;
+			values["collider"] = collider;
+			values["collider_id"] = contact.collider.id;
+			values["rid"] = contact.collider.rid;
+			values["shape"] = contact.collider.shape;
+			points.push_back(values);
+		}
+	}
+	return points;
+}
+
 void SuperdexActor3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_actor_path", "path"), &SuperdexActor3D::set_actor_path);
 	ClassDB::bind_method(D_METHOD("get_actor_path"), &SuperdexActor3D::get_actor_path);
@@ -133,7 +309,17 @@ void SuperdexActor3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("apply_central_impulse", "impulse"), &SuperdexActor3D::apply_central_impulse);
 	ClassDB::bind_method(D_METHOD("apply_torque_impulse", "impulse"), &SuperdexActor3D::apply_torque_impulse);
 
+	ClassDB::bind_method(D_METHOD("set_contact_monitor", "enabled"), &SuperdexActor3D::set_contact_monitor);
+	ClassDB::bind_method(D_METHOD("is_contact_monitor_enabled"), &SuperdexActor3D::is_contact_monitor_enabled);
+	ClassDB::bind_method(D_METHOD("get_colliding_bodies"), &SuperdexActor3D::get_colliding_bodies);
+	ClassDB::bind_method(D_METHOD("get_contact_force", "body"), &SuperdexActor3D::get_contact_force, DEFVAL(Variant()));
+	ClassDB::bind_method(D_METHOD("get_contact_points", "body"), &SuperdexActor3D::get_contact_points, DEFVAL(Variant()));
+
 	ADD_PROPERTY(PropertyInfo(Variant::STRING, "actor_path"), "set_actor_path", "get_actor_path");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "contact_monitor"), "set_contact_monitor", "is_contact_monitor_enabled");
+
+	ADD_SIGNAL(MethodInfo("body_entered", PropertyInfo(Variant::OBJECT, "body", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static())));
+	ADD_SIGNAL(MethodInfo("body_exited", PropertyInfo(Variant::OBJECT, "body", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static())));
 
 	BIND_ENUM_CONSTANT(TYPE_NONE);
 	BIND_ENUM_CONSTANT(TYPE_RIGID);

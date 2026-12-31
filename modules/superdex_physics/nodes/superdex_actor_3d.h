@@ -32,6 +32,7 @@
 
 #include "../objects/superdex_actor_group.h"
 
+#include "core/variant/typed_array.h"
 #include "scene/3d/node_3d.h"
 
 // Follows an actor of a node above it, such as `SuperdexPrefab3D`.
@@ -52,6 +53,18 @@ public:
 private:
 	String actor_path;
 	SuperdexActorGroup::ActorState state;
+	bool contact_monitor = false;
+	// The node above that wants to know about contacts as well.
+	ObjectID contact_listener;
+	// Everything that it touched after the last step, as long as it's in the scene tree.
+	HashSet<ObjectID> touching;
+
+	void _contact_monitor_changed();
+	void _watch_body(ObjectID p_body, bool p_enabled);
+	void _body_exiting_tree(ObjectID p_body);
+	// Only uses the ID, since signals can lead to anything.
+	static void _emit_contact(ObjectID p_actor, bool p_tell_actor, ObjectID p_listener, ObjectID p_body, bool p_entered);
+	void _clear_contacts();
 
 protected:
 	Ref<SuperdexActorGroup> group;
@@ -68,6 +81,9 @@ public:
 	virtual void bind_actor(const Ref<SuperdexActorGroup> &p_group, int p_index, real_t p_scale);
 	virtual void unbind_actor();
 	virtual void update_state(const SuperdexActorGroup::ActorState &p_state);
+	// Emits signals, so anything can be different afterwards. Has to be called after the state was updated.
+	void update_contacts();
+	void set_contact_listener(ObjectID p_node);
 	const SuperdexActorGroup::ActorState &get_actor_state() const { return state; }
 	Ref<SuperdexActorGroup> get_group() const { return group; }
 	int get_actor_index() const { return index; }
@@ -88,6 +104,12 @@ public:
 	void apply_impulse(const Vector3 &p_impulse, const Vector3 &p_position = Vector3());
 	void apply_central_impulse(const Vector3 &p_impulse);
 	void apply_torque_impulse(const Vector3 &p_impulse);
+
+	void set_contact_monitor(bool p_enabled);
+	bool is_contact_monitor_enabled() const { return contact_monitor; }
+	TypedArray<Node3D> get_colliding_bodies() const;
+	Vector3 get_contact_force(Node *p_body = nullptr) const;
+	TypedArray<Dictionary> get_contact_points(Node *p_body = nullptr) const;
 };
 
 VARIANT_ENUM_CAST(SuperdexActor3D::Type);

@@ -386,6 +386,8 @@ void SuperdexActorGroup::destroy(mochi::Scene *p_scene) {
 	joint_forces.clear();
 	link_forces.clear();
 	has_visual_mesh.clear();
+	contact_queries.clear();
+	new_contacts.clear();
 }
 
 void SuperdexActorGroup::_apply_pins(mochi::Scene *p_scene, int p_actor, Deformable &r_deformable, real_t p_fraction) {
@@ -710,9 +712,133 @@ void SuperdexActorGroup::_read_state(uint32_t p_index) {
 
 void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {
 	_apply_changes(p_scene, p_step, p_index, p_count);
+	if (p_index == 0) {
+		_update_contact_queries();
+	}
 	if (result.extension) {
 		// After the forces from above, which would replace its own.
 		result.extension->pre_substep(p_scene, p_step, p_index, p_count);
+	}
+}
+
+LocalVector<int> SuperdexActorGroup::_get_articulation_parts(int p_index) const {
+	LocalVector<int> parts;
+	if (p_index < (int)actors.size() && new_infos[p_index].type == ACTOR_ARTICULATED) {
+		for (int i = p_index + 1; i < (int)actors.size() && (new_infos[i].type == ACTOR_LINK || actors[i]->IsNestedSoftActor()); i++) {
+			parts.push_back(i);
+		}
+	}
+	return parts;
+}
+
+LocalVector<SuperdexActorGroup::Contact> SuperdexActorGroup::_get_contacts(int p_index) const {
+	LocalVector<Contact> contacts;
+	if (!step_monitored.has(p_index)) {
+		return contacts;
+	}
+	if (const LocalVector<Contact> *own = new_contacts.getptr(p_index)) {
+		contacts = *own;
+	}
+	const LocalVector<int> parts = _get_articulation_parts(p_index);
+	const auto is_part = [&](uint64_t p_actor) {
+		for (const int part : parts) {
+			if (new_infos[part].handle == p_actor) {
+				return true;
+			}
+		}
+		return false;
+	};
+	HashMap<uint64_t, int> indices;
+	for (const int part : parts) {
+		const LocalVector<Contact> *part_contacts = new_contacts.getptr(part);
+		if (part_contacts == nullptr) {
+			continue;
+		}
+		for (const Contact &contact : *part_contacts) {
+			if (is_part(contact.actor)) {
+				continue;
+			}
+			const int *index = indices.getptr(contact.actor);
+			if (index == nullptr) {
+				indices.insert(contact.actor, contacts.size());
+				contacts.push_back(contact);
+				continue;
+			}
+			contacts[*index].force += contact.force;
+			for (const ContactPoint &point : contact.points) {
+				contacts[*index].points.push_back(point);
+			}
+		}
+	}
+	return contacts;
+}
+
+void SuperdexActorGroup::_update_contact_queries() {
+	new_contacts.clear();
+	HashSet<int> needed(step_monitored);
+	for (const int index : step_monitored) {
+		for (const int part : _get_articulation_parts(index)) {
+			needed.insert(part);
+		}
+	}
+	LocalVector<int> unused;
+	for (const KeyValue<int, uint64_t> &E : contact_queries) {
+		if (!needed.has(E.key)) {
+			actors[E.key]->CancelQuery(mochi::QueryHandle{ E.value });
+			unused.push_back(E.key);
+		}
+	}
+	for (const int index : unused) {
+		contact_queries.erase(index);
+	}
+	for (const int index : needed) {
+		if (index >= (int)actors.size() || contact_queries.has(index) || !actors[index]->IsQuerySupported(mochi::QueryType::ContactPoints)) {
+			continue;
+		}
+		mochi::Error error;
+		contact_queries.insert(index, actors[index]->RegisterQuery(mochi::QueryType::ContactPoints, error).value);
+		CHECK_SUPERDEX(error, vformat("report the contacts of '%s'", new_infos[index].name));
+	}
+}
+
+void SuperdexActorGroup::post_substep(mochi::Scene *p_scene, int p_index, int p_count) {
+	for (const KeyValue<int, uint64_t> &E : contact_queries) {
+		mochi::Error error;
+		const mochi::ActorHandle handle = actors[E.key]->GetHandle();
+		const mochi::Span<const mochi::ContactPoint> points = actors[E.key]->GetContactPointsWorld(error);
+		CHECK_SUPERDEX(error, vformat("read the contacts of '%s'", new_infos[E.key].name));
+		LocalVector<Contact> &contacts = new_contacts[E.key];
+		for (const mochi::ContactPoint &point : points) {
+			const Vector3 force = to_godot(point.force);
+			if (force == Vector3() && point.distance > 0) {
+				// Only close to each other.
+				continue;
+			}
+			const bool is_a = point.actorA == handle;
+			const uint64_t other = (is_a ? point.actorB : point.actorA).value;
+			Contact *contact = nullptr;
+			for (Contact &existing : contacts) {
+				if (existing.actor == other) {
+					contact = &existing;
+					break;
+				}
+			}
+			if (contact == nullptr) {
+				contacts.push_back(Contact());
+				contact = &contacts[contacts.size() - 1];
+				contact->actor = other;
+			}
+			const real_t direction = is_a ? 1.0 : -1.0;
+			contact->force += force * direction / p_count;
+			if (p_index == p_count - 1) {
+				ContactPoint contact_point;
+				contact_point.position = to_godot(is_a ? point.posA : point.posB);
+				contact_point.normal = to_godot(point.normal) * direction;
+				contact_point.force = force * direction;
+				contact_point.velocity = (to_godot(point.pointVelocityA) - to_godot(point.pointVelocityB)) * direction;
+				contact->points.push_back(contact_point);
+			}
+		}
 	}
 }
 
@@ -723,6 +849,7 @@ void SuperdexActorGroup::post_step(mochi::Scene *p_scene, double p_duration) {
 	}
 	for (uint32_t i = 0; i < actors.size(); i++) {
 		_read_state(i);
+		step_states[i].contacts = _get_contacts(i);
 	}
 }
 
@@ -747,6 +874,7 @@ void SuperdexActorGroup::send_commands(int p_ticks) {
 		}
 	}
 	step_filter = filter;
+	step_monitored = monitored;
 	rebuild = rebuild_requested;
 	rebuild_keeps_state = keep_state_requested;
 	if (rebuild_requested) {
@@ -853,6 +981,31 @@ bool SuperdexActorGroup::find_collider(uint64_t p_actor, RID &r_collider, Object
 	return false;
 }
 
+void SuperdexActorGroup::find_contact_colliders(const std::function<bool(uint64_t, Collider &)> &p_find) {
+	LocalVector<Pair<uint64_t, Collider>> found;
+	const auto find = [&](uint64_t p_actor) {
+		for (const Pair<uint64_t, Collider> &pair : found) {
+			if (pair.first == p_actor) {
+				return pair.second;
+			}
+		}
+		Collider collider;
+		p_find(p_actor, collider);
+		found.push_back({ p_actor, collider });
+		return collider;
+	};
+	// Without locking, since this may ask this group as well. Nothing else changes the results of a step.
+	for (ActorState &state : step_states) {
+		for (Contact &contact : state.contacts) {
+			contact.collider = find(contact.actor);
+		}
+	}
+	MutexLock lock(mutex);
+	for (uint32_t i = 0; i < states.size() && i < step_states.size(); i++) {
+		states[i].contacts = step_states[i].contacts;
+	}
+}
+
 void SuperdexActorGroup::call_queries() {
 	Callable callback;
 	{
@@ -885,6 +1038,15 @@ void SuperdexActorGroup::set_collision_layer(uint32_t p_layer) {
 	MutexLock lock(mutex);
 	collision_layer = p_layer;
 	query_settings_changed = true;
+}
+
+void SuperdexActorGroup::set_contact_monitor(int p_index, bool p_enabled) {
+	MutexLock lock(mutex);
+	if (p_enabled) {
+		monitored.insert(p_index);
+	} else {
+		monitored.erase(p_index);
+	}
 }
 
 bool SuperdexActorGroup::is_ready() const {

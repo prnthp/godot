@@ -60,6 +60,24 @@ void SuperdexActorGroup3D::set_collision_layer(uint32_t p_layer) {
 	}
 }
 
+void SuperdexActorGroup3D::set_contact_monitor(bool p_enabled) {
+	contact_monitor = p_enabled;
+	_update_contact_listeners();
+}
+
+void SuperdexActorGroup3D::_update_contact_listeners() {
+	// Turning it off emits signals.
+	const ObjectID listener = contact_monitor ? get_instance_id() : ObjectID();
+	const LocalVector<ObjectID> nodes = LocalVector<ObjectID>(actor_nodes);
+	for (const ObjectID &id : nodes) {
+		SuperdexActor3D *node = ObjectDB::get_instance<SuperdexActor3D>(id);
+		// The links of articulations already tell what they touch.
+		if (node != nullptr && Object::cast_to<SuperdexArticulation3D>(node) == nullptr) {
+			node->set_contact_listener(listener);
+		}
+	}
+}
+
 /* Nodes */
 
 void SuperdexActorGroup3D::create_actor_nodes(Node *p_owner) {
@@ -240,6 +258,7 @@ void SuperdexActorGroup3D::_create() {
 	}
 	group->set_colliders(colliders);
 	group->set_collision_layer(collision_layer);
+	_update_contact_listeners();
 
 	group_created();
 
@@ -262,14 +281,15 @@ void SuperdexActorGroup3D::_destroy() {
 			superdex_space->remove_object(group);
 		}
 	}
-	for (const ObjectID &id : actor_nodes) {
+	const LocalVector<ObjectID> nodes = LocalVector<ObjectID>(actor_nodes);
+	actor_nodes.clear();
+	group.unref();
+	for (const ObjectID &id : nodes) {
 		SuperdexActor3D *node = ObjectDB::get_instance<SuperdexActor3D>(id);
 		if (node != nullptr) {
 			node->unbind_actor();
 		}
 	}
-	actor_nodes.clear();
-	group.unref();
 	group_destroyed();
 }
 
@@ -286,6 +306,15 @@ void SuperdexActorGroup3D::_update_actors() {
 		}
 	}
 	group_updated();
+
+	// The signals can remove any of the nodes, including this one.
+	const LocalVector<ObjectID> nodes = LocalVector<ObjectID>(actor_nodes);
+	for (const ObjectID &id : nodes) {
+		SuperdexActor3D *node = ObjectDB::get_instance<SuperdexActor3D>(id);
+		if (node != nullptr && node->is_inside_tree()) {
+			node->update_contacts();
+		}
+	}
 }
 
 bool SuperdexActorGroup3D::is_active() const {
@@ -315,10 +344,16 @@ void SuperdexActorGroup3D::_notification(int p_what) {
 void SuperdexActorGroup3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("set_collision_layer", "layer"), &SuperdexActorGroup3D::set_collision_layer);
 	ClassDB::bind_method(D_METHOD("get_collision_layer"), &SuperdexActorGroup3D::get_collision_layer);
+	ClassDB::bind_method(D_METHOD("set_contact_monitor", "enabled"), &SuperdexActorGroup3D::set_contact_monitor);
+	ClassDB::bind_method(D_METHOD("is_contact_monitor_enabled"), &SuperdexActorGroup3D::is_contact_monitor_enabled);
 	ClassDB::bind_method(D_METHOD("create_actor_nodes", "owner"), &SuperdexActorGroup3D::create_actor_nodes, DEFVAL(Variant()));
 	ClassDB::bind_method(D_METHOD("get_actor", "path"), &SuperdexActorGroup3D::get_actor);
 	ClassDB::bind_method(D_METHOD("is_active"), &SuperdexActorGroup3D::is_active);
 	ClassDB::bind_method(D_METHOD("reset"), &SuperdexActorGroup3D::reset);
 
 	ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_layer", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_collision_layer", "get_collision_layer");
+	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "contact_monitor"), "set_contact_monitor", "is_contact_monitor_enabled");
+
+	ADD_SIGNAL(MethodInfo("actor_body_entered", PropertyInfo(Variant::OBJECT, "actor", PROPERTY_HINT_RESOURCE_TYPE, SuperdexActor3D::get_class_static()), PropertyInfo(Variant::OBJECT, "body", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static())));
+	ADD_SIGNAL(MethodInfo("actor_body_exited", PropertyInfo(Variant::OBJECT, "actor", PROPERTY_HINT_RESOURCE_TYPE, SuperdexActor3D::get_class_static()), PropertyInfo(Variant::OBJECT, "body", PROPERTY_HINT_RESOURCE_TYPE, Node::get_class_static())));
 }

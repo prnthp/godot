@@ -38,6 +38,7 @@ class SuperdexActorGroup3D : public Node3D {
 	GDCLASS(SuperdexActorGroup3D, Node3D);
 
 	uint32_t collision_layer = 1;
+	bool contact_monitor = false;
 
 	Ref<SuperdexActorGroup> group;
 	RID space;
@@ -50,6 +51,7 @@ class SuperdexActorGroup3D : public Node3D {
 	void _create();
 	void _destroy();
 	void _update_actors();
+	void _update_contact_listeners();
 
 protected:
 	static void _bind_methods();
@@ -78,6 +80,9 @@ public:
 
 	void set_collision_layer(uint32_t p_layer);
 	uint32_t get_collision_layer() const { return collision_layer; }
+
+	void set_contact_monitor(bool p_enabled);
+	bool is_contact_monitor_enabled() const { return contact_monitor; }
 
 	// Adds a node for every actor. Models are loaded from the root folder if it's in the project.
 	void create_actor_nodes(Node *p_owner = nullptr);
