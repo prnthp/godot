@@ -793,6 +793,7 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 			}
 		}
 		scene->Step(substep);
+		statistics.steps++;
 		statistics.solver_time += scene->GetPerformanceStats().solveStepDurationSec;
 		statistics.solver_iterations = MAX(statistics.solver_iterations, scene->GetSolverStats().maxNonLinearIters);
 	}

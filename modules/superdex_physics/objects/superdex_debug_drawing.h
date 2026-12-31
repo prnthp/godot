@@ -34,6 +34,7 @@
 
 #include "core/math/color.h"
 #include "core/os/mutex.h"
+#include "core/templates/hash_map.h"
 #include "core/variant/callable.h"
 #include "core/variant/variant.h"
 
@@ -47,8 +48,10 @@ public:
 		bool enabled = false;
 		// Indices of `SuperdexContext::get_debug_features`.
 		LocalVector<int> features;
-		// Only for the distance between the ends of a line, so that forces can be made longer or shorter.
+		// Only for the distance between the ends of a line.
 		real_t line_scale = 1.0;
+		// How long the lines of contact forces are, in meters per newton.
+		real_t force_scale = 0.1;
 		// Instead of white, which is what Superdex uses for meshes.
 		Color mesh_color = Color(1, 1, 1);
 	};
@@ -62,6 +65,13 @@ public:
 private:
 	// Used by the simulation.
 	Settings settings;
+	// Superdex draws contact forces 20 meters long for each newton, and there's no way to tell which lines they are.
+	// So they are drawn here instead, which needs the contacts of each actor.
+	bool draw_forces = false;
+	HashMap<uint64_t, uint64_t> contact_queries;
+
+	void _cancel_contact_queries(mochi::Scene *p_scene);
+	void _draw_forces(mochi::Scene *p_scene, Lines &r_lines);
 
 	Mutex mutex;
 	// Not passed on yet.

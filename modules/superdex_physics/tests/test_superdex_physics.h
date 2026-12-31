@@ -1394,6 +1394,9 @@ TEST_CASE("[SuperdexPhysics] Debug drawing") {
 	};
 	world.step();
 	CHECK(get_bounds() == AABB());
+	const uint64_t steps = space->get_statistics().steps;
+	world.step(3);
+	CHECK(space->get_statistics().steps == steps + 3);
 
 	SuperdexDebugDrawing::Settings settings;
 	settings.enabled = true;
@@ -1422,6 +1425,45 @@ TEST_CASE("[SuperdexPhysics] Debug drawing") {
 		space->set_bodies_drawn(true);
 		world.step();
 		CHECK(get_bounds().size.is_equal_approx(Vector3(6, 2, 2)));
+	}
+
+	SUBCASE("Contact forces have their own scale") {
+		// A ball of 1 kg that lies on the box.
+		const RID ball = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_sphere(0.5), Vector3(5, 1.5, 0));
+		settings.features[0] = find_debug_feature("Actor Active Contact Forces");
+		REQUIRE(settings.features[0] >= 0);
+		settings.line_scale = 100.0;
+		const auto get_total = [&]() {
+			const SuperdexDebugDrawing::Lines lines = drawing->get_lines();
+			CHECK(lines.points.size() == lines.colors.size());
+			Vector3 total;
+			for (int i = 0; i + 1 < lines.points.size(); i += 2) {
+				// Only the ones that push the ball up. The others are what it does to the box.
+				const Vector3 line = lines.points[i + 1] - lines.points[i];
+				total += line.y > 0.0 ? line : Vector3();
+			}
+			return total;
+		};
+		world.step(120);
+		settings.force_scale = 0.1;
+		apply(settings);
+		world.step(2);
+		const Vector3 total = get_total();
+		CHECK(total.y == doctest::Approx(0.98).epsilon(0.05));
+		settings.force_scale = 0.2;
+		apply(settings);
+		world.step(2);
+		CHECK(get_total().y == doctest::Approx(2.0 * total.y).epsilon(0.05));
+
+		// Actors can disappear, and it can be turned off.
+		world.rids.erase(ball);
+		world.server->free_rid(ball);
+		world.step(2);
+		CHECK(get_total() == Vector3());
+		settings.enabled = false;
+		apply(settings);
+		world.step(2);
+		CHECK(get_total() == Vector3());
 	}
 
 	SUBCASE("Changes show up while the simulation is paused") {

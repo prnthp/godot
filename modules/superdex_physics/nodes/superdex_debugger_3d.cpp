@@ -195,9 +195,8 @@ void SuperdexDebugger3D::_update_drawing() {
 	SuperdexDebugDrawing::Settings settings;
 	settings.enabled = draw_enabled && is_visible_in_tree();
 	settings.line_scale = line_scale;
-	if (is_automatic) {
-		settings.mesh_color = Color(get_tree()->get_debug_collisions_color(), 1.0);
-	}
+	settings.force_scale = force_scale;
+	settings.mesh_color = is_automatic ? Color(get_tree()->get_debug_collisions_color(), 1.0) : mesh_color;
 	const LocalVector<SuperdexContext::DebugFeature> &available = SuperdexContext::get_debug_features();
 	for (uint32_t i = 0; i < available.size(); i++) {
 		if (features.has(get_feature_id(available[i].name))) {
@@ -275,6 +274,7 @@ Dictionary SuperdexDebugger3D::get_statistics() const {
 		result["solver_time_per_tick"] = statistics.solver_time;
 		result["solver_iterations"] = statistics.solver_iterations;
 		result["simulated_time"] = statistics.simulated_time;
+		result["steps"] = statistics.steps;
 		result["skipped_ticks"] = statistics.skipped_ticks;
 		result["actors"] = statistics.actors;
 		result["constraints"] = statistics.constraints;
@@ -319,6 +319,16 @@ void SuperdexDebugger3D::set_draw_on_top(bool p_on_top) {
 
 void SuperdexDebugger3D::set_line_scale(real_t p_scale) {
 	line_scale = p_scale;
+	_update_drawing();
+}
+
+void SuperdexDebugger3D::set_force_scale(real_t p_scale) {
+	force_scale = p_scale;
+	_update_drawing();
+}
+
+void SuperdexDebugger3D::set_mesh_color(const Color &p_color) {
+	mesh_color = p_color;
 	_update_drawing();
 }
 
@@ -418,6 +428,10 @@ void SuperdexDebugger3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("is_draw_on_top"), &SuperdexDebugger3D::is_draw_on_top);
 	ClassDB::bind_method(D_METHOD("set_line_scale", "scale"), &SuperdexDebugger3D::set_line_scale);
 	ClassDB::bind_method(D_METHOD("get_line_scale"), &SuperdexDebugger3D::get_line_scale);
+	ClassDB::bind_method(D_METHOD("set_force_scale", "scale"), &SuperdexDebugger3D::set_force_scale);
+	ClassDB::bind_method(D_METHOD("get_force_scale"), &SuperdexDebugger3D::get_force_scale);
+	ClassDB::bind_method(D_METHOD("set_mesh_color", "color"), &SuperdexDebugger3D::set_mesh_color);
+	ClassDB::bind_method(D_METHOD("get_mesh_color"), &SuperdexDebugger3D::get_mesh_color);
 	ClassDB::bind_method(D_METHOD("set_feature_enabled", "feature", "enabled"), &SuperdexDebugger3D::set_feature_enabled);
 	ClassDB::bind_method(D_METHOD("is_feature_enabled", "feature"), &SuperdexDebugger3D::is_feature_enabled);
 	ClassDB::bind_method(D_METHOD("set_paused", "paused"), &SuperdexDebugger3D::set_paused);
@@ -432,6 +446,8 @@ void SuperdexDebugger3D::_bind_methods() {
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "draw_enabled"), "set_draw_enabled", "is_draw_enabled");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "draw_on_top"), "set_draw_on_top", "is_draw_on_top");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "line_scale", PROPERTY_HINT_RANGE, "0.01,10,0.01,or_greater"), "set_line_scale", "get_line_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "force_scale", PROPERTY_HINT_RANGE, "0.001,10,0.001,or_greater,exp,suffix:m/N"), "set_force_scale", "get_force_scale");
+	ADD_PROPERTY(PropertyInfo(Variant::COLOR, "mesh_color"), "set_mesh_color", "get_mesh_color");
 }
 
 SuperdexDebugger3D::SuperdexDebugger3D() {

@@ -40,6 +40,7 @@
 				- [code]solver_time_per_tick[/code]: How much of that the solver needed.
 				- [code]solver_iterations[/code]: The most iterations that any substep needed, see [member ProjectSettings.physics/superdex_physics_3d/simulation/max_solver_iterations].
 				- [code]simulated_time[/code]: How much time was simulated since the start, in seconds.
+				- [code]steps[/code]: How many steps were simulated since the start. Each physics tick has as many as [member ProjectSettings.physics/superdex_physics_3d/simulation/substeps].
 				- [code]skipped_ticks[/code]: How many physics ticks were left out because the simulation was too slow.
 				- [code]actors[/code]: The number of actors. Each body, link and deformable object is at least one.
 				- [code]constraints[/code]: The number of constraints, for example joints and limits.
@@ -95,8 +96,14 @@
 		<member name="draw_on_top" type="bool" setter="set_draw_on_top" getter="is_draw_on_top" default="true">
 			If [code]true[/code], the lines are visible through everything else.
 		</member>
+		<member name="force_scale" type="float" setter="set_force_scale" getter="get_force_scale" default="0.1">
+			How long the lines of [code]actor_active_contact_forces[/code] are, in meters for each newton. Superdex splits contacts into many points, so each line only shows a part of the force between two objects.
+		</member>
 		<member name="line_scale" type="float" setter="set_line_scale" getter="get_line_scale" default="1.0">
-			Makes all lines longer or shorter. Contact forces are 20 meters long for each newton, so they need a small value such as [code]0.005[/code]. It also affects the lines of meshes and boxes, so use it with those turned off.
+			Makes all lines longer or shorter, except for those of [code]actor_active_contact_forces[/code], see [member force_scale]. It also affects the lines of meshes and boxes, so use it with those turned off. [code]actor_node_contact_forces[/code] needs a small value such as [code]0.005[/code], since its lines are 20 meters long for each newton.
+		</member>
+		<member name="mesh_color" type="Color" setter="set_mesh_color" getter="get_mesh_color" default="Color(1, 1, 1, 0.2)">
+			The color of [code]actor_mesh[/code] and everything else that Superdex draws in white. Transparent meshes don't hide contacts and forces.
 		</member>
 		<member name="paused" type="bool" setter="set_paused" getter="is_paused" default="false">
 			If [code]true[/code], Superdex doesn't simulate anything, but the rest of the game goes on. Use [method step] to go forward one tick at a time.

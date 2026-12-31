@@ -39,10 +39,69 @@ void SuperdexDebugDrawing::destroy(mochi::Scene *p_scene) {
 void SuperdexDebugDrawing::apply_settings(mochi::Scene *p_scene, const Settings &p_settings) {
 	settings = p_settings;
 	mochi::DebugDraw &debug_draw = p_scene->GetDebugDraw();
+	const int forces_feature = debug_draw.FindFeature("Actor Active Contact Forces");
 	for (int i = 0; i < debug_draw.GetNumFeatures(); i++) {
-		debug_draw.EnableFeature(i, settings.features.has(i));
+		debug_draw.EnableFeature(i, i != forces_feature && settings.features.has(i));
 	}
 	debug_draw.Enable(settings.enabled && !settings.features.is_empty());
+
+	draw_forces = settings.enabled && settings.features.has(forces_feature);
+	if (!draw_forces) {
+		_cancel_contact_queries(p_scene);
+	}
+}
+
+void SuperdexDebugDrawing::_cancel_contact_queries(mochi::Scene *p_scene) {
+	if (contact_queries.is_empty()) {
+		return;
+	}
+	p_scene->ForEachActor([this](mochi::Actor *p_actor) {
+		const uint64_t *query = contact_queries.getptr(p_actor->GetHandle().value);
+		if (query != nullptr) {
+			p_actor->CancelQuery(mochi::QueryHandle{ *query });
+		}
+	});
+	contact_queries.clear();
+}
+
+void SuperdexDebugDrawing::_draw_forces(mochi::Scene *p_scene, Lines &r_lines) {
+	// The same colors as in Superdex. The second one is for forces that an actor gets from the surface of another one.
+	const Color direct_color = Color(0, 0, 1);
+	const Color indirect_color = Color(0, 1, 1);
+
+	// Without the actors that don't exist anymore.
+	HashMap<uint64_t, uint64_t> current_queries;
+	p_scene->ForEachActor([&](mochi::Actor *p_actor) {
+		const mochi::ActorHandle handle = p_actor->GetHandle();
+		mochi::Error error;
+		const uint64_t *query = contact_queries.getptr(handle.value);
+		if (query != nullptr) {
+			current_queries.insert(handle.value, *query);
+		} else if (p_actor->IsQuerySupported(mochi::QueryType::ContactPoints)) {
+			current_queries.insert(handle.value, p_actor->RegisterQuery(mochi::QueryType::ContactPoints, error).value);
+		} else {
+			return;
+		}
+		// This fails until there are results, which can take until the next step.
+		const mochi::Span<const mochi::ContactPoint> contacts = p_actor->GetContactPointsWorld(error);
+		if (!error.IsOK()) {
+			return;
+		}
+		for (const mochi::ContactPoint &contact : contacts) {
+			const Vector3 force = to_godot(contact.force);
+			if (force == Vector3()) {
+				continue;
+			}
+			const bool is_direct = contact.actorB != handle;
+			const Vector3 start = to_godot(is_direct ? contact.posA : contact.posB);
+			r_lines.points.push_back(start);
+			r_lines.points.push_back(start + force * (is_direct ? settings.force_scale : -settings.force_scale));
+			const Color color = is_direct ? direct_color : indirect_color;
+			r_lines.colors.push_back(color);
+			r_lines.colors.push_back(color);
+		}
+	});
+	contact_queries = current_queries;
 }
 
 void SuperdexDebugDrawing::draw(mochi::Scene *p_scene) {
@@ -92,6 +151,9 @@ void SuperdexDebugDrawing::draw(mochi::Scene *p_scene) {
 				index++;
 			}
 		}
+	}
+	if (draw_forces) {
+		_draw_forces(p_scene, drawn);
 	}
 
 	MutexLock lock(mutex);

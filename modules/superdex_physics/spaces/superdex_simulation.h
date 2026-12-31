@@ -152,6 +152,8 @@ public:
 		// In seconds.
 		double solver_time = 0.0;
 		double simulated_time = 0.0;
+		// All substeps since the start.
+		uint64_t steps = 0;
 		// The most that any substep needed.
 		int solver_iterations = 0;
 		int actors = 0;

@@ -46,6 +46,8 @@ class SuperdexDebugger3D : public Node3D {
 	bool draw_enabled = true;
 	bool draw_on_top = true;
 	real_t line_scale = 1.0;
+	real_t force_scale = 0.1;
+	Color mesh_color = Color(1, 1, 1, 0.2);
 	// Names of properties without "features/".
 	HashSet<String> features;
 	bool paused = false;
@@ -96,6 +98,10 @@ public:
 	bool is_draw_on_top() const { return draw_on_top; }
 	void set_line_scale(real_t p_scale);
 	real_t get_line_scale() const { return line_scale; }
+	void set_force_scale(real_t p_scale);
+	real_t get_force_scale() const { return force_scale; }
+	void set_mesh_color(const Color &p_color);
+	Color get_mesh_color() const { return mesh_color; }
 	void set_feature_enabled(const String &p_feature, bool p_enabled);
 	bool is_feature_enabled(const String &p_feature) const;
 

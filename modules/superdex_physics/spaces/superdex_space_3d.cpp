@@ -203,6 +203,7 @@ void SuperdexSpace3D::_apply_results() {
 	statistics.tick_time = tick_cost;
 	statistics.solver_time = simulated.solver_time / step_data.ticks;
 	statistics.simulated_time = simulated.simulated_time;
+	statistics.steps = simulated.steps;
 	statistics.solver_iterations = simulated.solver_iterations;
 	statistics.actors = simulated.actors;
 	statistics.constraints = simulated.constraints;

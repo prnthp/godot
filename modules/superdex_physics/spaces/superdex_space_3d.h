@@ -48,6 +48,7 @@ struct SuperdexSpaceStatistics {
 	double tick_time = 0.0;
 	double solver_time = 0.0;
 	double simulated_time = 0.0;
+	uint64_t steps = 0;
 	int solver_iterations = 0;
 	int actors = 0;
 	int constraints = 0;
