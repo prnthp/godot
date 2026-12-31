@@ -1354,7 +1354,8 @@ TEST_CASE("[SuperdexPhysics] Statistics") {
 	CHECK(statistics.constraints == 0);
 	CHECK(statistics.solver_iterations > 0);
 	CHECK(statistics.solver_time > 0.0);
-	CHECK(statistics.tick_time > statistics.solver_time);
+	// It includes the solver, but is measured in whole microseconds.
+	CHECK(statistics.tick_time > statistics.solver_time - 0.000001);
 }
 
 static int find_debug_feature(const String &p_name) {
