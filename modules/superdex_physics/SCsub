@@ -34,4 +34,5 @@ for library in env["superdex_libraries"]:
     source = File(stage_dir + "/lib/" + library)
     copied = env.CommandNoCache("#bin/" + library, source, Copy("$TARGET", "$SOURCE"))
     env.Append(LINKFLAGS=[copied[0].abspath])
+    env.AppendUnique(bundled_libraries=[copied[0]])
     env.Depends("#bin/godot" + env["PROGSUFFIX"], copied)

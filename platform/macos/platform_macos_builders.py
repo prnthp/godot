@@ -8,6 +8,15 @@ from methods import get_version_info
 from platform_methods import lipo
 
 
+def copy_libraries(env, app_dir):
+    """Copies shared libraries that modules link to, which the executable looks for in `Frameworks`."""
+    libraries = env.get("bundled_libraries", [])
+    if libraries:
+        os.makedirs(app_dir + "/Contents/Frameworks", exist_ok=True)
+    for library in libraries:
+        shutil.copy(library.abspath, app_dir + "/Contents/Frameworks")
+
+
 def generate_bundle(target, source, env):
     bin_dir = env.Dir("#bin").abspath
 
@@ -43,6 +52,7 @@ def generate_bundle(target, source, env):
             os.mkdir(app_dir + "/Contents/MacOS")
         if target_bin != "":
             shutil.copy(target_bin, app_dir + "/Contents/MacOS/Godot")
+        copy_libraries(env, app_dir)
         if "mono" in env.module_version_string:
             shutil.copytree(env.Dir("#bin/GodotSharp").abspath, app_dir + "/Contents/Resources/GodotSharp")
         version = get_version_info("", True)
@@ -103,6 +113,7 @@ def generate_bundle(target, source, env):
             shutil.copy(rel_target_bin, app_dir + "/Contents/MacOS/godot_macos_release.universal")
         if dbg_target_bin != "":
             shutil.copy(dbg_target_bin, app_dir + "/Contents/MacOS/godot_macos_debug.universal")
+        copy_libraries(env, app_dir)
 
         # ZIP .app bundle.
         zip_dir = env.Dir(
