@@ -54,7 +54,8 @@ public:
 		// It looks for points again when this changes.
 		uint32_t selection = 0;
 
-		real_t stiffness = 1e6;
+		// Superdex's own default is a hundred times higher. That takes much longer to solve for small objects.
+		real_t stiffness = 1e4;
 		real_t damping = 0.0;
 		// Of each point, or zero without a limit.
 		real_t max_force = 0.0;

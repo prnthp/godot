@@ -57,7 +57,7 @@
 			If [code]true[/code], the points are attached. The ones that are close to this node are chosen each time this is turned on.
 		</member>
 		<member name="exclude_nodes_from_collision" type="bool" setter="set_exclude_nodes_from_collision" getter="get_exclude_nodes_from_collision" default="true">
-			If [code]true[/code], the [member deformable] actor and the [member target] don't collide with each other while they are attached. They collide again after that, unless something else prevents it, such as [method SuperdexDeformableBody3D.add_collision_exception_with]. Of a robot or a prefab, this only affects the part that is the target.
+			If [code]true[/code], the [member deformable] actor and the [member target] don't collide with each other while they are attached. They collide again after that, unless something else prevents it, such as [method SuperdexDeformableBody3D.add_collision_exception_with]. If they overlap when they are released, they can get caught on each other. Use a collision exception to prevent this. Of a robot or a prefab, this only affects the part that is the target.
 		</member>
 		<member name="keep_direction" type="bool" setter="set_keep_direction" getter="is_keeping_direction" default="false">
 			If [code]true[/code], a [SuperdexRod3D] can't turn where it's attached, like a cable in a plug. Otherwise, it can turn freely around the point. This has no effect on other deformable actors, or if the [member target] is deformable.
@@ -71,8 +71,8 @@
 		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.0">
 			All points within this distance from the node are attached. If it's [code]0[/code], only the closest point is attached, no matter how far away it is. This isn't used if there are [member points].
 		</member>
-		<member name="stiffness" type="float" setter="set_stiffness" getter="get_stiffness" default="1000000.0">
-			The force in newtons that pulls each point back per meter that it's away from where it is attached. Lower values make the attachment springy.
+		<member name="stiffness" type="float" setter="set_stiffness" getter="get_stiffness" default="10000.0">
+			The force in newtons that pulls each point back per meter that it's away from where it is attached. The default lets a point move by about a millimeter for each kilogram that hangs from it. Use higher values for heavy objects, but not for light ones, because they make the simulation slower. Lower values make the attachment springy.
 		</member>
 		<member name="target" type="NodePath" setter="set_target" getter="get_target" default="NodePath(&quot;&quot;)">
 			What the points are attached to: a [PhysicsBody3D], or a [SuperdexActor3D] such as a rigid part of a prefab, a link of a robot, or another deformable actor. For a [SuperdexArticulation3D], use one of its links. If this is empty, the points follow this node, for example when it is animated.

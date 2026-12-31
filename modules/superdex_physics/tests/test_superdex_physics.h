@@ -2028,7 +2028,7 @@ TEST_CASE("[SceneTree][SuperdexPhysics] Attachment node settings") {
 	attachment->set_max_force(-1.0);
 	attachment->set_radius(Math::NaN);
 	ERR_PRINT_ON;
-	CHECK(attachment->get_stiffness() == 1e6);
+	CHECK(attachment->get_stiffness() == 1e4);
 	CHECK(attachment->get_max_force() == 0.0);
 	CHECK(attachment->get_radius() == 0.0);
 	memdelete(attachment);
