@@ -30,6 +30,7 @@
 
 #include "superdex_physics_server_3d.h"
 
+#include "joints/superdex_joint_3d.h"
 #include "objects/superdex_body_3d.h"
 #include "objects/superdex_body_direct_state_3d.h"
 #include "shapes/superdex_shape_3d.h"
@@ -101,6 +102,22 @@ void SuperdexPhysicsServer3D::space_set_active(RID p_space, bool p_active) {
 	} else {
 		active_spaces.erase(space);
 	}
+}
+
+void SuperdexPhysicsServer3D::space_set_debug_contacts(RID p_space, int p_max_contacts) {
+	SuperdexSpace3D *space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL(space);
+	space->set_max_debug_contacts(p_max_contacts);
+}
+
+Vector<Vector3> SuperdexPhysicsServer3D::space_get_contacts(RID p_space) const {
+	const SuperdexSpace3D *space = space_owner.get_or_null(p_space);
+	ERR_FAIL_NULL_V(space, Vector<Vector3>());
+	return space->get_debug_contacts();
+}
+
+int SuperdexPhysicsServer3D::space_get_contact_count(RID p_space) const {
+	return space_get_contacts(p_space).size();
 }
 
 bool SuperdexPhysicsServer3D::space_is_active(RID p_space) const {
@@ -601,6 +618,231 @@ void SuperdexPhysicsServer3D::body_set_ray_pickable(RID p_body, bool p_enable) {
 	query_server->body_set_ray_pickable(p_body, p_enable);
 }
 
+RID SuperdexPhysicsServer3D::joint_create() {
+	SuperdexJoint3D *joint = memnew(SuperdexJoint3D);
+	const RID rid = query_server->joint_create();
+	joint->set_rid(rid);
+	joint_owner.insert(rid, joint);
+	return rid;
+}
+
+void SuperdexPhysicsServer3D::joint_clear(RID p_joint) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	joint->clear();
+}
+
+PS3DE::JointType SuperdexPhysicsServer3D::joint_get_type(RID p_joint) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, PS3DE::JOINT_TYPE_MAX);
+	return joint->get_type();
+}
+
+void SuperdexPhysicsServer3D::joint_set_solver_priority(RID p_joint, int p_priority) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	joint->set_solver_priority(p_priority);
+}
+
+int SuperdexPhysicsServer3D::joint_get_solver_priority(RID p_joint) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0);
+	return joint->get_solver_priority();
+}
+
+void SuperdexPhysicsServer3D::joint_disable_collisions_between_bodies(RID p_joint, bool p_disable) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	joint->set_collisions_disabled(p_disable);
+}
+
+bool SuperdexPhysicsServer3D::joint_is_disabled_collisions_between_bodies(RID p_joint) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, false);
+	return joint->are_collisions_disabled();
+}
+
+void SuperdexPhysicsServer3D::_make_joint(RID p_joint, PS3DE::JointType p_type, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	SuperdexBody3D *body_a = body_owner.get_or_null(p_body_a);
+	ERR_FAIL_NULL(body_a);
+	SuperdexBody3D *body_b = body_owner.get_or_null(p_body_b);
+	ERR_FAIL_COND(body_b == nullptr && p_body_b.is_valid());
+	ERR_FAIL_COND(body_a == body_b);
+	joint->make(p_type, body_a, p_local_a, body_b, p_local_b);
+}
+
+void SuperdexPhysicsServer3D::joint_make_pin(RID p_joint, RID p_body_a, const Vector3 &p_local_a, RID p_body_b, const Vector3 &p_local_b) {
+	_make_joint(p_joint, PS3DE::JOINT_TYPE_PIN, p_body_a, Transform3D(Basis(), p_local_a), p_body_b, Transform3D(Basis(), p_local_b));
+}
+
+void SuperdexPhysicsServer3D::pin_joint_set_param(RID p_joint, PS3DE::PinJointParam p_param, real_t p_value) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_PIN);
+	joint->set_param(p_param, p_value);
+}
+
+real_t SuperdexPhysicsServer3D::pin_joint_get_param(RID p_joint, PS3DE::PinJointParam p_param) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_PIN, 0.0);
+	return joint->get_param(p_param);
+}
+
+void SuperdexPhysicsServer3D::pin_joint_set_local_a(RID p_joint, const Vector3 &p_local_a) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_PIN);
+	joint->set_local_a(Transform3D(Basis(), p_local_a));
+}
+
+Vector3 SuperdexPhysicsServer3D::pin_joint_get_local_a(RID p_joint) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, Vector3());
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_PIN, Vector3());
+	return joint->get_local_a().origin;
+}
+
+void SuperdexPhysicsServer3D::pin_joint_set_local_b(RID p_joint, const Vector3 &p_local_b) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_PIN);
+	joint->set_local_b(Transform3D(Basis(), p_local_b));
+}
+
+Vector3 SuperdexPhysicsServer3D::pin_joint_get_local_b(RID p_joint) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, Vector3());
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_PIN, Vector3());
+	return joint->get_local_b().origin;
+}
+
+void SuperdexPhysicsServer3D::joint_make_hinge(RID p_joint, RID p_body_a, const Transform3D &p_hinge_a, RID p_body_b, const Transform3D &p_hinge_b) {
+	_make_joint(p_joint, PS3DE::JOINT_TYPE_HINGE, p_body_a, p_hinge_a, p_body_b, p_hinge_b);
+}
+
+void SuperdexPhysicsServer3D::joint_make_hinge_simple(RID p_joint, RID p_body_a, const Vector3 &p_pivot_a, const Vector3 &p_axis_a, RID p_body_b, const Vector3 &p_pivot_b, const Vector3 &p_axis_b) {
+	// Any rotation will do that has the axis as its Z axis.
+	const auto get_frame = [](const Vector3 &p_pivot, const Vector3 &p_axis) {
+		const Vector3 axis = p_axis.normalized();
+		return Transform3D(Basis(Quaternion(Vector3(0, 0, 1), axis)), p_pivot);
+	};
+	ERR_FAIL_COND(p_axis_a.is_zero_approx() || p_axis_b.is_zero_approx());
+	joint_make_hinge(p_joint, p_body_a, get_frame(p_pivot_a, p_axis_a), p_body_b, get_frame(p_pivot_b, p_axis_b));
+}
+
+void SuperdexPhysicsServer3D::hinge_joint_set_param(RID p_joint, PS3DE::HingeJointParam p_param, real_t p_value) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_HINGE);
+	joint->set_param(p_param, p_value);
+}
+
+real_t SuperdexPhysicsServer3D::hinge_joint_get_param(RID p_joint, PS3DE::HingeJointParam p_param) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_HINGE, 0.0);
+	return joint->get_param(p_param);
+}
+
+void SuperdexPhysicsServer3D::hinge_joint_set_flag(RID p_joint, PS3DE::HingeJointFlag p_flag, bool p_enabled) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_HINGE);
+	joint->set_flag(p_flag, p_enabled);
+}
+
+bool SuperdexPhysicsServer3D::hinge_joint_get_flag(RID p_joint, PS3DE::HingeJointFlag p_flag) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, false);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_HINGE, false);
+	return joint->get_flag(p_flag);
+}
+
+void SuperdexPhysicsServer3D::joint_make_slider(RID p_joint, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) {
+	_make_joint(p_joint, PS3DE::JOINT_TYPE_SLIDER, p_body_a, p_local_a, p_body_b, p_local_b);
+}
+
+void SuperdexPhysicsServer3D::slider_joint_set_param(RID p_joint, PS3DE::SliderJointParam p_param, real_t p_value) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_SLIDER);
+	joint->set_param(p_param, p_value);
+}
+
+real_t SuperdexPhysicsServer3D::slider_joint_get_param(RID p_joint, PS3DE::SliderJointParam p_param) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_SLIDER, 0.0);
+	return joint->get_param(p_param);
+}
+
+void SuperdexPhysicsServer3D::joint_make_cone_twist(RID p_joint, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) {
+	_make_joint(p_joint, PS3DE::JOINT_TYPE_CONE_TWIST, p_body_a, p_local_a, p_body_b, p_local_b);
+}
+
+void SuperdexPhysicsServer3D::cone_twist_joint_set_param(RID p_joint, PS3DE::ConeTwistJointParam p_param, real_t p_value) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_CONE_TWIST);
+	joint->set_param(p_param, p_value);
+}
+
+real_t SuperdexPhysicsServer3D::cone_twist_joint_get_param(RID p_joint, PS3DE::ConeTwistJointParam p_param) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_CONE_TWIST, 0.0);
+	return joint->get_param(p_param);
+}
+
+void SuperdexPhysicsServer3D::joint_make_generic_6dof(RID p_joint, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) {
+	_make_joint(p_joint, PS3DE::JOINT_TYPE_6DOF, p_body_a, p_local_a, p_body_b, p_local_b);
+}
+
+void SuperdexPhysicsServer3D::generic_6dof_joint_set_param(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param, real_t p_value) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_6DOF);
+	joint->set_param(p_param, p_value, p_axis);
+}
+
+real_t SuperdexPhysicsServer3D::generic_6dof_joint_get_param(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, 0.0);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_6DOF, 0.0);
+	return joint->get_param(p_param, p_axis);
+}
+
+void SuperdexPhysicsServer3D::generic_6dof_joint_set_flag(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag, bool p_enable) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_6DOF);
+	joint->set_flag(p_flag, p_enable, p_axis);
+}
+
+bool SuperdexPhysicsServer3D::generic_6dof_joint_get_flag(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, false);
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_6DOF, false);
+	return joint->get_flag(p_flag, p_axis);
+}
+
+void SuperdexPhysicsServer3D::generic_6dof_joint_set_angular_target_rotation(RID p_joint, const Quaternion &p_target_rotation) {
+	SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL(joint);
+	ERR_FAIL_COND(joint->get_type() != PS3DE::JOINT_TYPE_6DOF);
+	joint->set_target_rotation(p_target_rotation);
+}
+
+Quaternion SuperdexPhysicsServer3D::generic_6dof_joint_get_angular_target_rotation(RID p_joint) const {
+	const SuperdexJoint3D *joint = joint_owner.get_or_null(p_joint);
+	ERR_FAIL_NULL_V(joint, Quaternion());
+	ERR_FAIL_COND_V(joint->get_type() != PS3DE::JOINT_TYPE_6DOF, Quaternion());
+	return joint->get_target_rotation();
+}
+
 void SuperdexPhysicsServer3D::free_rid(RID p_rid) {
 	if (p_rid.is_null()) {
 		// What the dummy server returns for everything that is not implemented yet.
@@ -614,6 +856,9 @@ void SuperdexPhysicsServer3D::free_rid(RID p_rid) {
 	} else if (SuperdexBody3D *body = body_owner.get_or_null(p_rid)) {
 		body_owner.erase(p_rid);
 		memdelete(body);
+	} else if (SuperdexJoint3D *joint = joint_owner.get_or_null(p_rid)) {
+		joint_owner.erase(p_rid);
+		memdelete(joint);
 	} else if (SuperdexSpace3D *space = space_owner.get_or_null(p_rid)) {
 		active_spaces.erase(space);
 		space_owner.erase(p_rid);
@@ -634,7 +879,7 @@ void SuperdexPhysicsServer3D::init() {
 	query_server->init();
 
 	if (SuperdexContext::create()) {
-		WARN_PRINT("Superdex physics is under development: joints and soft bodies have no effect yet.");
+		WARN_PRINT("Superdex physics is under development: soft bodies have no effect yet.");
 	}
 }
 

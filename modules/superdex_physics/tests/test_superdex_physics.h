@@ -827,4 +827,224 @@ TEST_CASE("[SuperdexPhysics] Queries find the actors of prefabs") {
 	CHECK(get_ray_collider(world, Vector3(0, 5, 0), Vector3(0, -5, 0), position) == RID());
 }
 
+// Angle of a body around the Z axis.
+static real_t get_roll(const World &p_world, RID p_body) {
+	const Vector3 x = p_world.get_transform(p_body).basis.get_column(0);
+	return Math::atan2(x.y, x.x);
+}
+
+TEST_CASE("[SuperdexPhysics] Hinge joints") {
+	World world;
+	const RID box = world.add_box(Vector3(1, 0.2, 0.2));
+	const RID joint = world.server->joint_create();
+	world.rids.push_back(joint);
+
+	SUBCASE("Limits hold") {
+		// It starts horizontally and falls to the right of the hinge.
+		const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0.5, 5, 0));
+		world.server->joint_make_hinge(joint, body, Transform3D(Basis(), Vector3(-0.5, 0, 0)), RID(), Transform3D(Basis(), Vector3(0, 5, 0)));
+		world.server->hinge_joint_set_flag(joint, PS3DE::HINGE_JOINT_FLAG_USE_LIMIT, true);
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_LIMIT_LOWER, Math::deg_to_rad(-20.0));
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_LIMIT_UPPER, Math::deg_to_rad(30.0));
+		world.step(120);
+		CHECK(get_roll(world, body) == doctest::Approx(Math::deg_to_rad(-30.0)).epsilon(0.01));
+		const Vector3 pivot = world.get_transform(body).xform(Vector3(-0.5, 0, 0));
+		CHECK(pivot.distance_to(Vector3(0, 5, 0)) < 0.001);
+
+		// Limits can change at any time, and don't depend on where the body is by then.
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_LIMIT_UPPER, Math::deg_to_rad(60.0));
+		world.step(120);
+		CHECK(get_roll(world, body) == doctest::Approx(Math::deg_to_rad(-60.0)).epsilon(0.01));
+
+		world.server->joint_clear(joint);
+		world.step(60);
+		CHECK(world.get_position(body).y < 3.0);
+	}
+
+	SUBCASE("Motors reach their velocity") {
+		const RID a = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0.5, 5, 0));
+		world.server->body_set_param(a, PS3DE::BODY_PARAM_MASS, 10.0);
+		world.server->joint_make_hinge(joint, a, Transform3D(Basis(), Vector3(-0.5, 0, 0)), RID(), Transform3D(Basis(), Vector3(0, 5, 0)));
+		world.server->hinge_joint_set_flag(joint, PS3DE::HINGE_JOINT_FLAG_ENABLE_MOTOR, true);
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_MOTOR_TARGET_VELOCITY, -2.0);
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_MOTOR_MAX_IMPULSE, 100.0);
+		world.step(30);
+		CHECK(world.get_spin(a).z == doctest::Approx(2.0).epsilon(0.002));
+		CHECK(get_roll(world, a) == doctest::Approx(1.0).epsilon(0.05));
+
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_MOTOR_TARGET_VELOCITY, 0.0);
+		world.step(30);
+		const real_t roll = get_roll(world, a);
+		world.step(60);
+		CHECK(get_roll(world, a) == doctest::Approx(roll).epsilon(0.002));
+
+		// Too weak to hold its weight, which needs up to 49 Nm.
+		world.server->hinge_joint_set_param(joint, PS3DE::HINGE_JOINT_MOTOR_MAX_IMPULSE, 0.1);
+		world.step(30);
+		CHECK(get_roll(world, a) < 0.5);
+	}
+
+	SUBCASE("Between two bodies") {
+		const RID a = world.add_body(PS3DE::BODY_MODE_KINEMATIC, box, Vector3(-0.5, 5, 0));
+		const RID b = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0.5, 5, 0));
+		world.server->joint_make_hinge(joint, a, Transform3D(Basis(), Vector3(0.5, 0, 0)), b, Transform3D(Basis(), Vector3(-0.5, 0, 0)));
+		world.server->joint_disable_collisions_between_bodies(joint, true);
+		for (int i = 1; i <= 60; i++) {
+			world.server->body_set_state(a, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(-0.5 + i * 0.01, 5, 0)));
+			world.step();
+		}
+		const Vector3 pivot = world.get_transform(b).xform(Vector3(-0.5, 0, 0));
+		CHECK(pivot.distance_to(world.get_transform(a).xform(Vector3(0.5, 0, 0))) < 0.002);
+		CHECK(get_roll(world, b) < -0.5);
+
+		// The joint goes away with its body.
+		world.rids.erase(a);
+		world.server->free_rid(a);
+		world.step(60);
+		CHECK(world.get_position(b).y < 3.0);
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Other joints") {
+	World world;
+	const RID box = world.add_box(Vector3(0.4, 0.4, 0.4));
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 5, 0));
+	const RID joint = world.server->joint_create();
+	world.rids.push_back(joint);
+	const Transform3D at_body(Basis(), Vector3(0, 5, 0));
+
+	SUBCASE("Pin") {
+		world.server->joint_make_pin(joint, body, Vector3(-1, 0, 0), RID(), Vector3(-1, 5, 0));
+		real_t max_error = 0.0;
+		real_t lowest = 5.0;
+		for (int i = 0; i < 120; i++) {
+			world.step();
+			max_error = MAX(max_error, world.get_transform(body).xform(Vector3(-1, 0, 0)).distance_to(Vector3(-1, 5, 0)));
+			lowest = MIN(lowest, world.get_position(body).y);
+		}
+		CHECK(max_error < 0.001);
+		CHECK(lowest == doctest::Approx(4.0).epsilon(0.005));
+	}
+
+	SUBCASE("Slider") {
+		// The X axis of the joint points down.
+		const Basis down(Vector3(0, 0, 1), -Math::PI * 0.5);
+		world.server->joint_make_slider(joint, body, Transform3D(down, Vector3()), RID(), Transform3D(down, at_body.origin));
+		world.server->slider_joint_set_param(joint, PS3DE::SLIDER_JOINT_LINEAR_LIMIT_UPPER, 1.5);
+		world.server->body_apply_torque_impulse(body, Vector3(1, 1, 1));
+		world.server->body_apply_central_impulse(body, Vector3(1, 0, 1));
+		world.step(120);
+		CHECK(world.get_position(body).distance_to(Vector3(0, 3.5, 0)) < 0.002);
+		CHECK(world.get_transform(body).basis.is_equal_approx(Basis()));
+	}
+
+	SUBCASE("Cone twist") {
+		// Attached below its top, so it leans over until it reaches the limit.
+		const Basis up(Vector3(0, 0, 1), Math::PI * 0.5);
+		world.server->joint_make_cone_twist(joint, body, Transform3D(up, Vector3(0, -1, 0)), RID(), Transform3D(up, Vector3(0, 4, 0)));
+		world.server->cone_twist_joint_set_param(joint, PS3DE::CONE_TWIST_JOINT_SWING_SPAN, 0.5);
+		world.server->cone_twist_joint_set_param(joint, PS3DE::CONE_TWIST_JOINT_TWIST_SPAN, 0.2);
+		world.server->body_apply_central_impulse(body, Vector3(1, 0, 0.7));
+		world.server->body_apply_torque_impulse(body, Vector3(0, 1, 0));
+		world.step(180);
+		const real_t swing = world.get_transform(body).basis.get_column(1).angle_to(Vector3(0, 1, 0));
+		CHECK(swing > 0.49);
+		CHECK(swing < 0.56);
+	}
+
+	SUBCASE("6DOF limits") {
+		world.server->joint_make_generic_6dof(joint, body, Transform3D(), RID(), at_body);
+		world.server->generic_6dof_joint_set_param(joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_LINEAR_UPPER_LIMIT, 1.0);
+		world.server->generic_6dof_joint_set_param(joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_LINEAR_LOWER_LIMIT, -2.0);
+		world.server->generic_6dof_joint_set_flag(joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_FLAG_ENABLE_ANGULAR_LIMIT, false);
+		world.server->body_apply_central_impulse(body, Vector3(1, 0, 1));
+		world.server->body_apply_torque_impulse(body, Vector3(1, 0.05, 1));
+		world.step(120);
+		// It may bounce off the limit a little.
+		CHECK(world.get_position(body).x < 1.001);
+		CHECK(world.get_position(body).x > 0.95);
+		CHECK(world.get_position(body).y == doctest::Approx(3.0).epsilon(0.001));
+		CHECK(Math::abs(world.get_position(body).z) < 0.001);
+		CHECK(world.get_spin(body).y > 0.1);
+		CHECK(world.get_transform(body).basis.get_column(1).angle_to(Vector3(0, 1, 0)) < 0.001);
+	}
+
+	SUBCASE("6DOF springs and motors") {
+		world.server->body_set_param(body, PS3DE::BODY_PARAM_MASS, 2.0);
+		world.server->joint_make_generic_6dof(joint, body, Transform3D(), RID(), at_body);
+		world.server->generic_6dof_joint_set_flag(joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT, false);
+		world.server->generic_6dof_joint_set_flag(joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_MOTOR, true);
+		world.server->generic_6dof_joint_set_param(joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_LINEAR_MOTOR_TARGET_VELOCITY, 1.5);
+		world.server->generic_6dof_joint_set_param(joint, Vector3::AXIS_X, PS3DE::G6DOF_JOINT_LINEAR_MOTOR_FORCE_LIMIT, 1000.0);
+		world.server->body_add_constant_central_force(body, Vector3(-10, 0, 0));
+		world.server->generic_6dof_joint_set_flag(joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_LIMIT, false);
+		world.server->generic_6dof_joint_set_flag(joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_FLAG_ENABLE_LINEAR_SPRING, true);
+		world.server->generic_6dof_joint_set_param(joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_LINEAR_SPRING_STIFFNESS, 100.0);
+		world.server->generic_6dof_joint_set_param(joint, Vector3::AXIS_Y, PS3DE::G6DOF_JOINT_LINEAR_SPRING_DAMPING, 20.0);
+		world.step(180);
+		CHECK(world.get_velocity(body).x == doctest::Approx(1.5).epsilon(0.01));
+		// The weight of 19.6 N stretches the spring by 0.196 m.
+		CHECK(world.get_position(body).y == doctest::Approx(5.0 - 0.196).epsilon(0.001));
+		CHECK(Math::abs(world.get_position(body).z) < 0.001);
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Single rotation axes can be locked") {
+	World world;
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(0.4, 0.4, 0.4)));
+	world.server->body_set_param(body, PS3DE::BODY_PARAM_GRAVITY_SCALE, 0.0);
+	world.server->body_set_axis_lock(body, PS3DE::BODY_AXIS_ANGULAR_X, true);
+	world.server->body_set_axis_lock(body, PS3DE::BODY_AXIS_ANGULAR_Z, true);
+	world.server->body_apply_torque_impulse(body, Vector3(1, 0.05, 1));
+	world.step(60);
+	CHECK(world.get_spin(body).y > 1.0);
+	CHECK(Math::abs(world.get_spin(body).x) < 0.001);
+	CHECK(world.get_transform(body).basis.get_column(1).angle_to(Vector3(0, 1, 0)) < 0.001);
+
+	world.server->body_set_axis_lock(body, PS3DE::BODY_AXIS_ANGULAR_X, false);
+	world.server->body_apply_torque_impulse(body, Vector3(0.05, 0, 0));
+	world.step(5);
+	CHECK(world.get_spin(body).x > 0.5);
+}
+
+TEST_CASE("[SuperdexPhysics] Contacts") {
+	World world;
+	const RID ground = world.add_ground();
+	world.server->body_attach_object_instance_id(ground, ObjectID((uint64_t)42));
+	const RID box = world.add_box(Vector3(0.5, 0.5, 0.5));
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 0.25, 0));
+	const RID top = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 0.75, 0));
+	world.server->body_set_param(body, PS3DE::BODY_PARAM_MASS, 3.0);
+	const PhysicsDirectBodyState3D *state = world.server->body_get_direct_state(body);
+	world.step(60);
+	CHECK(state->get_contact_count() == 0);
+
+	world.server->body_set_max_contacts_reported(body, 1000);
+	world.step(5);
+	Vector3 from_ground;
+	Vector3 from_top;
+	for (int i = 0; i < state->get_contact_count(); i++) {
+		if (state->get_contact_collider(i) == ground) {
+			from_ground += state->get_contact_impulse(i);
+			CHECK(state->get_contact_collider_id(i) == ObjectID((uint64_t)42));
+			CHECK(state->get_contact_local_normal(i).is_equal_approx(Vector3(0, 1, 0)));
+			CHECK(Math::abs(state->get_contact_local_position(i).y) < 0.01);
+		} else {
+			CHECK(state->get_contact_collider(i) == top);
+			CHECK(state->get_contact_local_normal(i).is_equal_approx(Vector3(0, -1, 0)));
+			from_top += state->get_contact_impulse(i);
+		}
+	}
+	// It carries its own weight and that of the other box.
+	CHECK((from_ground / STEP).distance_to(Vector3(0, 4.0 * 9.8, 0)) < 0.1);
+	CHECK((from_top / STEP).distance_to(Vector3(0, -9.8, 0)) < 0.1);
+
+	// Both are reported even if there's little space.
+	world.server->body_set_max_contacts_reported(body, 2);
+	world.server->body_apply_central_impulse(body, Vector3(0.1, 0, 0));
+	world.step(2);
+	REQUIRE(state->get_contact_count() == 2);
+	CHECK(state->get_contact_collider(0) != state->get_contact_collider(1));
+}
+
 } // namespace TestSuperdexPhysics

@@ -70,6 +70,7 @@ void SuperdexActorGroup::_add_actor(mochi::Scene *p_scene, mochi::Actor *p_actor
 	mochi::Error error;
 	ActorInfo info;
 	info.name = p_is_link ? p_link_name : String::utf8(p_actor->GetName());
+	info.handle = p_actor->GetHandle().value;
 	info.is_static = p_actor->IsStatic();
 	bool visual = false;
 
@@ -386,6 +387,25 @@ void SuperdexActorGroup::apply_results() {
 	states = step_states;
 	ready = !rebuild_requested;
 	just_updated = true;
+}
+
+bool SuperdexActorGroup::find_collider(uint64_t p_actor, RID &r_collider, ObjectID &r_collider_id) const {
+	MutexLock lock(mutex);
+	for (uint32_t i = 0; i < infos.size(); i++) {
+		if (infos[i].handle != p_actor) {
+			continue;
+		}
+		if (i < colliders.size()) {
+			r_collider_id = colliders[i];
+		}
+		for (const QueryBody &query_body : query_bodies) {
+			if (query_body.actor == (int)i) {
+				r_collider = query_body.body;
+			}
+		}
+		return true;
+	}
+	return false;
 }
 
 void SuperdexActorGroup::call_queries() {

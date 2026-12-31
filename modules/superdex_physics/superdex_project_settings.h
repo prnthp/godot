@@ -40,6 +40,13 @@ public:
 	// One of `mochi::IntegrationMethod`.
 	inline static int integration_method = 0;
 
+	enum JointWorldNode {
+		JOINT_WORLD_NODE_A,
+		JOINT_WORLD_NODE_B,
+	};
+	// Which body stands for the world if a joint only has one.
+	inline static int joint_world_node = JOINT_WORLD_NODE_A;
+
 	static void register_settings();
 	static void read_settings();
 };

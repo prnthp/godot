@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "core/object/object_id.h"
 #include "core/object/ref_counted.h"
 #include "core/templates/rid.h"
 
@@ -57,6 +58,8 @@ public:
 	// Called by the physics server right before a step starts and after it finished.
 	virtual void send_commands(int p_ticks) {}
 	virtual void apply_results() {}
+	// Tells what queries call the actor with this handle. Returns false if it's not one of its actors.
+	virtual bool find_collider(uint64_t p_actor, RID &r_collider, ObjectID &r_collider_id) const { return false; }
 	// Called on the main thread when it's safe to update nodes.
 	virtual void call_queries() {}
 };

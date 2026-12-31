@@ -2859,6 +2859,9 @@
 			Number of solver velocity iterations. The greater the number of iterations, the more accurate the simulation will be, at the cost of CPU performance.
 			[b]Note:[/b] This needs to be at least [code]2[/code] in order for friction to work, as friction is applied using the non-penetration impulse from the previous iteration.
 		</member>
+		<member name="physics/superdex_physics_3d/joints/world_node" type="int" setter="" getter="" default="0">
+			Which of the two bodies of a joint stands for the world if the joint only has one. Joint limits are easier to express when Node A represents the world, because they then describe how the body moves. This works the same as [member physics/jolt_physics_3d/joints/world_node]. Godot Physics always uses Node B.
+		</member>
 		<member name="physics/superdex_physics_3d/simulation/async_stepping" type="bool" setter="" getter="" default="true">
 			If [code]true[/code], a physics tick never waits for Superdex. If a step takes longer than a tick, the simulation slows down, but the frame rate doesn't. If a step finishes in time, the results are the same either way.
 			If [code]false[/code], a physics tick waits until the previous step is done. Use this if the simulation must advance by the same amount in every tick, for example to train a robot faster than real time. It's always off while recording with Movie Maker mode.

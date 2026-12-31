@@ -30,6 +30,7 @@
 
 #include "superdex_body_3d.h"
 
+#include "../joints/superdex_joint_3d.h"
 #include "../shapes/superdex_shape_3d.h"
 #include "../spaces/superdex_space_3d.h"
 #include "../superdex_physics_server_3d.h"
@@ -39,6 +40,9 @@
 #include "core/os/thread.h"
 
 SuperdexBody3D::~SuperdexBody3D() {
+	while (!joints.is_empty()) {
+		(*joints.begin())->body_freed(this);
+	}
 	set_space(nullptr);
 	clear_shapes();
 	if (direct_state != nullptr) {
@@ -69,6 +73,10 @@ void SuperdexBody3D::set_space(SuperdexSpace3D *p_space) {
 	space = p_space;
 	applied_force = Vector3();
 	applied_torque = Vector3();
+	contacts.clear();
+	for (SuperdexJoint3D *joint : joints) {
+		joint->update_space();
+	}
 	if (space != nullptr) {
 		space->add_body(this);
 		_wake_up();
@@ -224,6 +232,18 @@ void SuperdexBody3D::set_axis_velocity(const Vector3 &p_axis_velocity) {
 Vector3 SuperdexBody3D::get_velocity_at_local_position(const Vector3 &p_position) const {
 	const Vector3 center = is_dynamic() ? transform.basis.xform(const_cast<SuperdexBody3D *>(this)->get_mass_properties().center_of_mass) : Vector3();
 	return linear_velocity + angular_velocity.cross(p_position - center);
+}
+
+void SuperdexBody3D::wake_up() {
+	_wake_up();
+	_changed();
+}
+
+void SuperdexBody3D::set_max_contacts_reported(int p_count) {
+	if (max_contacts_reported != p_count) {
+		max_contacts_reported = p_count;
+		_changed(SuperdexBodyCommand::SETTINGS);
+	}
 }
 
 void SuperdexBody3D::set_sleeping(bool p_sleeping) {
@@ -603,11 +623,13 @@ void SuperdexBody3D::fill_command(SuperdexBodyCommand &r_command, int p_ticks) {
 	r_command.mass_properties = get_mass_properties();
 
 	if (changes & SuperdexBodyCommand::CREATE) {
-		for (const ShapeInstance &instance : shapes) {
+		for (uint32_t i = 0; i < shapes.size(); i++) {
+			const ShapeInstance &instance = shapes[i];
 			if (instance.disabled) {
 				continue;
 			}
 			SuperdexBodyCommand::Shape shape;
+			shape.index = i;
 			shape.geometry = instance.shape->get_geometry(instance.transform.basis.get_scale());
 			shape.transform = instance.transform.orthonormalized();
 			if (shape.geometry.is_null()) {
@@ -648,6 +670,7 @@ void SuperdexBody3D::fill_command(SuperdexBodyCommand &r_command, int p_ticks) {
 		r_command.torque_impulse = torque_impulse;
 	}
 	r_command.can_sleep = can_sleep;
+	r_command.max_contacts = MAX(max_contacts_reported, space->get_max_debug_contacts() > 0 ? 16 : 0);
 
 	changes = 0;
 	impulse = Vector3();
@@ -671,4 +694,5 @@ void SuperdexBody3D::apply_state(const SuperdexBodyState &p_state) {
 		angular_velocity = p_state.angular_velocity;
 	}
 	sleeping = p_state.sleeping && changes == 0;
+	contacts = p_state.contacts;
 }

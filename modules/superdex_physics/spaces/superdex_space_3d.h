@@ -40,6 +40,7 @@ class AsyncScene;
 
 class PhysicsServer3D;
 class SuperdexBody3D;
+class SuperdexJoint3D;
 
 // A Godot physics space, simulated by one Superdex scene.
 //
@@ -79,6 +80,9 @@ class SuperdexSpace3D {
 	HashMap<RID, SuperdexBody3D *> bodies;
 	HashSet<SuperdexBody3D *> changed_bodies;
 	LocalVector<RID> removed_bodies;
+	HashSet<SuperdexJoint3D *> changed_joints;
+	LocalVector<RID> removed_joints;
+	int max_debug_contacts = 0;
 	// Bodies with new results that the game doesn't know about yet.
 	HashSet<RID> updated_bodies;
 	LocalVector<std::function<void(mochi::Scene *)>> callbacks;
@@ -108,7 +112,14 @@ public:
 	void add_body(SuperdexBody3D *p_body);
 	void remove_body(SuperdexBody3D *p_body);
 	void body_changed(SuperdexBody3D *p_body);
+	void add_joint(SuperdexJoint3D *p_joint) { changed_joints.insert(p_joint); }
+	void remove_joint(SuperdexJoint3D *p_joint);
+	void joint_changed(SuperdexJoint3D *p_joint);
 	int get_active_body_count() const;
+
+	void set_max_debug_contacts(int p_count);
+	int get_max_debug_contacts() const { return max_debug_contacts; }
+	Vector<Vector3> get_debug_contacts() const;
 	void update_area_effects(PhysicsServer3D *p_query_server, bool p_has_effects);
 
 	// Can be called on any thread.

@@ -36,6 +36,7 @@
 #include "core/variant/callable.h"
 
 class SuperdexBodyDirectState3D;
+class SuperdexJoint3D;
 class SuperdexShape3D;
 class SuperdexSpace3D;
 
@@ -55,6 +56,8 @@ class SuperdexBody3D {
 
 	LocalVector<ShapeInstance> shapes;
 	HashSet<RID> exceptions;
+	HashSet<SuperdexJoint3D *> joints;
+	LocalVector<SuperdexContact> contacts;
 
 	PS3DE::BodyMode mode = PS3DE::BODY_MODE_RIGID;
 	Transform3D transform;
@@ -205,11 +208,17 @@ public:
 	uint32_t get_user_flags() const { return user_flags; }
 	void set_ccd_enabled(bool p_enabled) { ccd_enabled = p_enabled; }
 	bool is_ccd_enabled() const { return ccd_enabled; }
-	void set_max_contacts_reported(int p_count) { max_contacts_reported = p_count; }
+	void set_max_contacts_reported(int p_count);
 	int get_max_contacts_reported() const { return max_contacts_reported; }
+	void debug_contacts_changed() { _changed(SuperdexBodyCommand::SETTINGS); }
+	const LocalVector<SuperdexContact> &get_contacts() const { return contacts; }
 	void set_custom_integrator(bool p_enabled);
 	bool has_custom_integrator() const { return custom_integrator; }
 	void set_ray_pickable(bool p_enabled) { ray_pickable = p_enabled; }
+
+	void add_joint(SuperdexJoint3D *p_joint) { joints.insert(p_joint); }
+	void remove_joint(SuperdexJoint3D *p_joint) { joints.erase(p_joint); }
+	void wake_up();
 
 	void set_state_sync_callback(const Callable &p_callback) { state_sync_callback = p_callback; }
 	void set_force_integration_callback(const Callable &p_callback, const Variant &p_userdata);

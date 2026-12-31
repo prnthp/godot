@@ -73,6 +73,7 @@ public:
 	// Doesn't change after the actors were created.
 	struct ActorInfo {
 		ActorType type = ACTOR_RIGID;
+		uint64_t handle = 0;
 		String name;
 		bool is_static = false;
 		real_t mass = 0.0;
@@ -171,6 +172,7 @@ public:
 	virtual void exit_space() override;
 	virtual void send_commands(int p_ticks) override;
 	virtual void apply_results() override;
+	virtual bool find_collider(uint64_t p_actor, RID &r_collider, ObjectID &r_collider_id) const override;
 	virtual void call_queries() override;
 
 	// Called without arguments on the main thread after each step.

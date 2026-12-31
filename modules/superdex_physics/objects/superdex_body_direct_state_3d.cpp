@@ -186,6 +186,65 @@ uint32_t SuperdexBodyDirectState3D::get_collision_mask() const {
 	return body->get_collision_mask();
 }
 
+int SuperdexBodyDirectState3D::get_contact_count() const {
+	return MIN((int)body->get_contacts().size(), body->get_max_contacts_reported());
+}
+
+Vector3 SuperdexBodyDirectState3D::get_contact_local_position(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), Vector3());
+	return body->get_contacts()[p_contact_idx].position;
+}
+
+Vector3 SuperdexBodyDirectState3D::get_contact_local_normal(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), Vector3());
+	return body->get_contacts()[p_contact_idx].normal;
+}
+
+Vector3 SuperdexBodyDirectState3D::get_contact_impulse(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), Vector3());
+	return body->get_contacts()[p_contact_idx].impulse;
+}
+
+int SuperdexBodyDirectState3D::get_contact_local_shape(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), 0);
+	return body->get_contacts()[p_contact_idx].shape;
+}
+
+Vector3 SuperdexBodyDirectState3D::get_contact_local_velocity_at_position(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), Vector3());
+	return body->get_contacts()[p_contact_idx].velocity;
+}
+
+RID SuperdexBodyDirectState3D::get_contact_collider(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), RID());
+	return body->get_contacts()[p_contact_idx].collider;
+}
+
+Vector3 SuperdexBodyDirectState3D::get_contact_collider_position(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), Vector3());
+	return body->get_contacts()[p_contact_idx].collider_position;
+}
+
+ObjectID SuperdexBodyDirectState3D::get_contact_collider_id(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), ObjectID());
+	return body->get_contacts()[p_contact_idx].collider_id;
+}
+
+Object *SuperdexBodyDirectState3D::get_contact_collider_object(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), nullptr);
+	return ObjectDB::get_instance(body->get_contacts()[p_contact_idx].collider_id);
+}
+
+int SuperdexBodyDirectState3D::get_contact_collider_shape(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), 0);
+	return body->get_contacts()[p_contact_idx].collider_shape;
+}
+
+Vector3 SuperdexBodyDirectState3D::get_contact_collider_velocity_at_position(int p_contact_idx) const {
+	ERR_FAIL_INDEX_V(p_contact_idx, get_contact_count(), Vector3());
+	return body->get_contacts()[p_contact_idx].collider_velocity;
+}
+
 real_t SuperdexBodyDirectState3D::get_step() const {
 	const SuperdexSpace3D *space = body->get_space();
 	return space != nullptr ? space->get_last_step() : 0.0;

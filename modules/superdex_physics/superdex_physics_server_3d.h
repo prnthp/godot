@@ -45,8 +45,8 @@ class SuperdexShape3D;
 // of every body, but doesn't simulate anything. It also handles areas. Both servers use the same RIDs, which
 // means that its results can be passed on as they are.
 //
-// Whatever isn't implemented yet falls through to the dummy server, so joints and soft bodies exist as nodes
-// but have no effect.
+// Whatever isn't implemented yet falls through to the dummy server, so soft bodies exist as nodes but have
+// no effect.
 class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 	GDSOFTCLASS(SuperdexPhysicsServer3D, PhysicsServer3DDummy);
 
@@ -59,6 +59,7 @@ class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 	SuperdexRIDMap<SuperdexShape3D> shape_owner;
 	SuperdexRIDMap<SuperdexSpace3D> space_owner;
 	SuperdexRIDMap<SuperdexBody3D> body_owner;
+	SuperdexRIDMap<SuperdexJoint3D> joint_owner;
 	// Areas that change gravity or damping, with a bit for each.
 	HashMap<RID, uint32_t> area_overrides;
 	bool has_area_effects = false;
@@ -68,6 +69,7 @@ class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 
 	RID _create_shape(PS3DE::ShapeType p_type);
 	void _update_area_effects();
+	void _make_joint(RID p_joint, PS3DE::JointType p_type, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b);
 
 public:
 	static constexpr const char *SERVER_NAME = "Superdex";
@@ -100,6 +102,10 @@ public:
 	virtual RID space_create() override;
 	virtual void space_set_active(RID p_space, bool p_active) override;
 	virtual bool space_is_active(RID p_space) const override;
+
+	virtual void space_set_debug_contacts(RID p_space, int p_max_contacts) override;
+	virtual Vector<Vector3> space_get_contacts(RID p_space) const override;
+	virtual int space_get_contact_count(RID p_space) const override;
 
 	virtual PhysicsDirectSpaceState3D *space_get_direct_state(RID p_space) override { return query_server->space_get_direct_state(p_space); }
 
@@ -190,6 +196,40 @@ public:
 	virtual void body_set_ray_pickable(RID p_body, bool p_enable) override;
 	virtual PhysicsDirectBodyState3D *body_get_direct_state(RID p_body) override;
 	virtual bool body_test_motion(RID p_body, const PS3DT::MotionParameters &p_parameters, PS3DT::MotionResult *r_result = nullptr) override { return query_server->body_test_motion(p_body, p_parameters, r_result); }
+
+	virtual RID joint_create() override;
+	virtual void joint_clear(RID p_joint) override;
+	virtual PS3DE::JointType joint_get_type(RID p_joint) const override;
+	virtual void joint_set_solver_priority(RID p_joint, int p_priority) override;
+	virtual int joint_get_solver_priority(RID p_joint) const override;
+	virtual void joint_disable_collisions_between_bodies(RID p_joint, bool p_disable) override;
+	virtual bool joint_is_disabled_collisions_between_bodies(RID p_joint) const override;
+	virtual void joint_make_pin(RID p_joint, RID p_body_a, const Vector3 &p_local_a, RID p_body_b, const Vector3 &p_local_b) override;
+	virtual void pin_joint_set_param(RID p_joint, PS3DE::PinJointParam p_param, real_t p_value) override;
+	virtual real_t pin_joint_get_param(RID p_joint, PS3DE::PinJointParam p_param) const override;
+	virtual void pin_joint_set_local_a(RID p_joint, const Vector3 &p_local_a) override;
+	virtual Vector3 pin_joint_get_local_a(RID p_joint) const override;
+	virtual void pin_joint_set_local_b(RID p_joint, const Vector3 &p_local_b) override;
+	virtual Vector3 pin_joint_get_local_b(RID p_joint) const override;
+	virtual void joint_make_hinge(RID p_joint, RID p_body_a, const Transform3D &p_hinge_a, RID p_body_b, const Transform3D &p_hinge_b) override;
+	virtual void joint_make_hinge_simple(RID p_joint, RID p_body_a, const Vector3 &p_pivot_a, const Vector3 &p_axis_a, RID p_body_b, const Vector3 &p_pivot_b, const Vector3 &p_axis_b) override;
+	virtual void hinge_joint_set_param(RID p_joint, PS3DE::HingeJointParam p_param, real_t p_value) override;
+	virtual real_t hinge_joint_get_param(RID p_joint, PS3DE::HingeJointParam p_param) const override;
+	virtual void hinge_joint_set_flag(RID p_joint, PS3DE::HingeJointFlag p_flag, bool p_enabled) override;
+	virtual bool hinge_joint_get_flag(RID p_joint, PS3DE::HingeJointFlag p_flag) const override;
+	virtual void joint_make_slider(RID p_joint, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) override;
+	virtual void slider_joint_set_param(RID p_joint, PS3DE::SliderJointParam p_param, real_t p_value) override;
+	virtual real_t slider_joint_get_param(RID p_joint, PS3DE::SliderJointParam p_param) const override;
+	virtual void joint_make_cone_twist(RID p_joint, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) override;
+	virtual void cone_twist_joint_set_param(RID p_joint, PS3DE::ConeTwistJointParam p_param, real_t p_value) override;
+	virtual real_t cone_twist_joint_get_param(RID p_joint, PS3DE::ConeTwistJointParam p_param) const override;
+	virtual void joint_make_generic_6dof(RID p_joint, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b) override;
+	virtual void generic_6dof_joint_set_param(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param, real_t p_value) override;
+	virtual real_t generic_6dof_joint_get_param(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisParam p_param) const override;
+	virtual void generic_6dof_joint_set_flag(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag, bool p_enable) override;
+	virtual bool generic_6dof_joint_get_flag(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag) const override;
+	virtual void generic_6dof_joint_set_angular_target_rotation(RID p_joint, const Quaternion &p_target_rotation) override;
+	virtual Quaternion generic_6dof_joint_get_angular_target_rotation(RID p_joint) const override;
 
 	virtual void free_rid(RID p_rid) override;
 

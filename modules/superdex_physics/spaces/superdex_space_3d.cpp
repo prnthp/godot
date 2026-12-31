@@ -30,6 +30,7 @@
 
 #include "superdex_space_3d.h"
 
+#include "../joints/superdex_joint_3d.h"
 #include "../misc/superdex_conversions.h"
 #include "../objects/superdex_body_3d.h"
 #include "../superdex_context.h"
@@ -130,6 +131,37 @@ void SuperdexSpace3D::body_changed(SuperdexBody3D *p_body) {
 	changed_bodies.insert(p_body);
 }
 
+void SuperdexSpace3D::remove_joint(SuperdexJoint3D *p_joint) {
+	changed_joints.erase(p_joint);
+	if (scene != nullptr) {
+		removed_joints.push_back(p_joint->get_rid());
+	}
+}
+
+void SuperdexSpace3D::joint_changed(SuperdexJoint3D *p_joint) {
+	changed_joints.insert(p_joint);
+}
+
+void SuperdexSpace3D::set_max_debug_contacts(int p_count) {
+	max_debug_contacts = p_count;
+	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
+		E.value->debug_contacts_changed();
+	}
+}
+
+Vector<Vector3> SuperdexSpace3D::get_debug_contacts() const {
+	Vector<Vector3> positions;
+	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
+		for (const SuperdexContact &contact : E.value->get_contacts()) {
+			if (positions.size() == max_debug_contacts) {
+				return positions;
+			}
+			positions.push_back(contact.position);
+		}
+	}
+	return positions;
+}
+
 int SuperdexSpace3D::get_active_body_count() const {
 	int count = 0;
 	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
@@ -148,7 +180,19 @@ void SuperdexSpace3D::_apply_results() {
 	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
 		object->apply_results();
 	}
-	for (const SuperdexBodyState &state : states) {
+	for (SuperdexBodyState &state : states) {
+		for (SuperdexContact &contact : state.contacts) {
+			if (contact.collider.is_valid()) {
+				SuperdexBody3D **collider = bodies.getptr(contact.collider);
+				contact.collider_id = collider != nullptr ? (*collider)->get_instance_id() : ObjectID();
+				continue;
+			}
+			for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
+				if (object->find_collider(contact.collider_actor, contact.collider, contact.collider_id)) {
+					break;
+				}
+			}
+		}
 		SuperdexBody3D **body = bodies.getptr(state.body);
 		if (body != nullptr) {
 			(*body)->apply_state(state);
@@ -215,6 +259,15 @@ void SuperdexSpace3D::step(double p_step) {
 	step_data.substeps = SuperdexProjectSettings::substeps;
 	step_data.removed_bodies = removed_bodies;
 	removed_bodies.clear();
+	step_data.removed_joints = removed_joints;
+	removed_joints.clear();
+	step_data.joints.clear();
+	step_data.joints.resize(changed_joints.size());
+	uint32_t joint_index = 0;
+	for (const SuperdexJoint3D *joint : changed_joints) {
+		joint->fill_command(step_data.joints[joint_index++], p_step);
+	}
+	changed_joints.clear();
 	step_data.callbacks = callbacks;
 	callbacks.clear();
 	if (gravity_changed) {

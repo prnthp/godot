@@ -30,11 +30,14 @@
 
 #pragma once
 
+#include "../joints/superdex_joint_command.h"
 #include "../shapes/superdex_geometry.h"
 #include "superdex_space_object.h"
 
+#include "core/object/object_id.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/hash_set.h"
+#include "core/templates/pair.h"
 #include "core/templates/rid.h"
 #include "servers/physics_3d/physics_server_3d_enums.h"
 
@@ -42,6 +45,7 @@
 
 namespace mochi {
 class Actor;
+struct Constraint;
 class Scene;
 } // namespace mochi
 
@@ -64,6 +68,7 @@ struct SuperdexBodyCommand {
 	struct Shape {
 		Ref<SuperdexGeometry> geometry;
 		Transform3D transform;
+		int index = 0;
 	};
 	LocalVector<Shape> shapes;
 	SuperdexMassProperties mass_properties;
@@ -90,6 +95,24 @@ struct SuperdexBodyCommand {
 	real_t linear_damp = 0.0;
 	real_t angular_damp = 0.0;
 	bool can_sleep = true;
+	int max_contacts = 0;
+};
+
+// Everything is in global coordinates and from the perspective of the body that reports it.
+struct SuperdexContact {
+	Vector3 position;
+	Vector3 normal;
+	Vector3 impulse;
+	Vector3 velocity;
+	int shape = 0;
+
+	RID collider;
+	ObjectID collider_id;
+	int collider_shape = 0;
+	Vector3 collider_position;
+	Vector3 collider_velocity;
+	// Superdex's handle, if the collider isn't a body.
+	uint64_t collider_actor = 0;
 };
 
 struct SuperdexBodyState {
@@ -100,6 +123,7 @@ struct SuperdexBodyState {
 	Vector3 linear_velocity;
 	Vector3 angular_velocity;
 	bool sleeping = false;
+	LocalVector<SuperdexContact> contacts;
 };
 
 struct SuperdexStep {
@@ -109,6 +133,8 @@ struct SuperdexStep {
 	int substeps = 1; // Per tick.
 	LocalVector<RID> removed_bodies;
 	LocalVector<SuperdexBodyCommand> bodies;
+	LocalVector<RID> removed_joints;
+	LocalVector<SuperdexJointCommand> joints;
 	LocalVector<Ref<SuperdexSpaceObject>> removed_objects;
 	// All objects in the space.
 	LocalVector<Ref<SuperdexSpaceObject>> objects;
@@ -119,10 +145,18 @@ struct SuperdexStep {
 // The part of a space that runs on Superdex's threads. Nothing else may touch it while a step runs.
 class SuperdexSimulation {
 	struct Body;
+	struct Joint;
 
 	mochi::Scene *scene = nullptr;
 	HashMap<RID, Body *> bodies;
+	HashMap<RID, Joint *> joints;
 	HashSet<uint64_t> collision_layers;
+	// Which body and shape an actor belongs to.
+	HashMap<uint64_t, Pair<Body *, int>> actor_owners;
+
+	Ref<SuperdexGeometry> anchor_geometry;
+	// Doesn't move.
+	mochi::Actor *world_anchor = nullptr;
 
 	void _create_actors(Body *p_body, const SuperdexBodyCommand &p_command);
 	void _create_static_actors(Body *p_body, const SuperdexBodyCommand &p_command);
@@ -137,10 +171,27 @@ class SuperdexSimulation {
 	void _enable_contact(Body *p_a, Body *p_b, bool p_enable);
 	std::string _get_collision_layer(uint32_t p_layer, uint32_t p_mask);
 
+	mochi::Actor *_create_helper_actor(const Transform3D &p_transform, real_t p_mass);
+	void _pin_actor(mochi::Actor *p_actor, const Transform3D &p_transform);
+	void _ignore_contacts_with_helpers();
+
+	void _apply_joint_command(const SuperdexJointCommand &p_command);
+	void _destroy_joint_actors(Joint *p_joint);
+	void _destroy_joints_of(Body *p_body);
+	bool _setup_joint_sides(Joint *p_joint);
+	void _build_joint(Joint *p_joint);
+	void _create_joint_constraints(Joint *p_joint, const Transform3D &p_frame, const Vector3 &p_offset);
+	Transform3D _get_joint_frame(const Joint *p_joint, int p_side) const;
+	void _drive_joint(Joint *p_joint, double p_step);
+	void _pre_substep_joint(Joint *p_joint, double p_step, int p_index, int p_count);
+
+	void _apply_contact_queries(Body *p_body, int p_max_contacts);
+	void _read_contacts(Body *p_body, double p_tick_duration, LocalVector<SuperdexContact> &r_contacts);
+
 	void _apply_command(const SuperdexBodyCommand &p_command);
 	void _apply_exceptions(const LocalVector<SuperdexBodyCommand> &p_commands);
 	void _pre_substep(Body *p_body, double p_step, int p_index, int p_count);
-	void _read_state(Body *p_body, double p_duration, LocalVector<SuperdexBodyState> &r_states);
+	void _read_state(Body *p_body, double p_duration, double p_tick_duration, LocalVector<SuperdexBodyState> &r_states);
 
 public:
 	~SuperdexSimulation();

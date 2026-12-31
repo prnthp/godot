@@ -30,65 +30,23 @@
 
 #include "superdex_simulation.h"
 
-#include "../misc/superdex_conversions.h"
-
-#include "core/error/error_macros.h"
-
-#include <string>
-
-#define CHECK_SUPERDEX(m_error, m_body, m_what) \
-	ERR_FAIL_COND_MSG(!m_error.IsOK(), vformat("Superdex failed to %s for '%s': %s", m_what, m_body->name, m_error.GetDescription()))
+#include "superdex_simulation_objects.h"
 
 // Slower than this, damping is left out, because a force that keeps changing prevents sleeping.
 static constexpr real_t DAMPING_MIN_SPEED = 0.005;
 static constexpr double TIME_TO_SLEEP = 0.5;
 
-struct SuperdexSimulation::Body {
-	RID rid;
-	String name;
-	PS3DE::BodyMode mode = PS3DE::BODY_MODE_STATIC;
-
-	// Colliding actors, and where they are in the body. If dynamic, `root` moves them all: it's either
-	// the only one, or an articulation whose links are welded together.
-	LocalVector<mochi::Actor *> actors;
-	LocalVector<Transform3D> local_transforms;
-	mochi::Actor *root = nullptr;
-	mochi::Actor *root_link = nullptr;
-	Transform3D root_local_transform;
-	bool welded = false;
-
-	SuperdexMassProperties mass_properties;
-	uint32_t locked_axes = 0;
-	HashSet<RID> exceptions;
-	uint32_t collision_layer = 0;
-	uint32_t collision_mask = 0;
-
-	uint32_t transform_id = 0;
-	uint32_t velocity_id = 0;
-	Transform3D transform;
-	Transform3D previous_transform; // Where a kinematic body moves from.
-	Vector3 linear_velocity;
-	Vector3 angular_velocity;
-	bool moving = false;
-
-	Vector3 force;
-	Vector3 torque;
-	Vector3 impulse;
-	Vector3 torque_impulse;
-	real_t linear_damp = 0.0;
-	real_t angular_damp = 0.0;
-	Vector3 applied_force;
-	Vector3 applied_torque;
-
-	bool can_sleep = true;
-	bool sleeping = false;
-	double time_at_rest = 0.0;
-
-	bool is_dynamic() const { return mode >= PS3DE::BODY_MODE_RIGID; }
-	Transform3D get_actor_transform(uint32_t p_index) const { return transform * local_transforms[p_index]; }
-};
-
 void SuperdexSimulation::_destroy_actors(Body *p_body) {
+	_destroy_joints_of(p_body);
+	if (p_body->rotation_lock != nullptr) {
+		scene->DestroyConstraint(p_body->rotation_lock);
+		p_body->rotation_lock = nullptr;
+	}
+	for (const mochi::Actor *actor : p_body->actors) {
+		actor_owners.erase(actor->GetHandle().value);
+	}
+	p_body->contact_queries.clear();
+	p_body->max_contacts = 0;
 	if (p_body->root != nullptr) {
 		// Takes its links with it.
 		scene->DestroyActor(p_body->root);
@@ -99,6 +57,7 @@ void SuperdexSimulation::_destroy_actors(Body *p_body) {
 	}
 	p_body->actors.clear();
 	p_body->local_transforms.clear();
+	p_body->shape_indices.clear();
 	p_body->root = nullptr;
 	p_body->root_link = nullptr;
 }
@@ -135,6 +94,7 @@ void SuperdexSimulation::_create_static_actors(Body *p_body, const SuperdexBodyC
 		CHECK_SUPERDEX(error, p_body, "create a static actor");
 		p_body->actors.push_back(actor);
 		p_body->local_transforms.push_back(shape.transform);
+		p_body->shape_indices.push_back(shape.index);
 	}
 }
 
@@ -160,6 +120,7 @@ void SuperdexSimulation::_create_rigid_actor(Body *p_body, const SuperdexBodyCom
 	CHECK_SUPERDEX(error, p_body, "create a rigid actor");
 	p_body->actors.push_back(actor);
 	p_body->local_transforms.push_back(shape.transform);
+	p_body->shape_indices.push_back(shape.index);
 	p_body->root = actor;
 	p_body->root_link = actor;
 	p_body->root_local_transform = shape.transform;
@@ -202,12 +163,14 @@ void SuperdexSimulation::_create_welded_actor(Body *p_body, const SuperdexBodyCo
 		link.mass = (mochi::real)(p_body->mass_properties.mass * 1e-6);
 		params.links.push_back(link);
 		p_body->local_transforms.push_back(shape.transform);
+		p_body->shape_indices.push_back(shape.index);
 	}
 
 	mochi::Error error;
 	mochi::Actor *actor = scene->CreateArticulatedActor(params, error);
 	if (!error.IsOK()) {
 		p_body->local_transforms.clear();
+		p_body->shape_indices.clear();
 	}
 	CHECK_SUPERDEX(error, p_body, "create an actor with several shapes");
 
@@ -238,6 +201,9 @@ void SuperdexSimulation::_create_actors(Body *p_body, const SuperdexBodyCommand 
 		_create_rigid_actor(p_body, p_command);
 	} else {
 		_create_welded_actor(p_body, p_command);
+	}
+	for (uint32_t i = 0; i < p_body->actors.size(); i++) {
+		actor_owners.insert(p_body->actors[i]->GetHandle().value, { p_body, p_body->shape_indices[i] });
 	}
 }
 
@@ -284,7 +250,12 @@ void SuperdexSimulation::_apply_axis_locks(Body *p_body) {
 		return;
 	}
 	p_body->root->ClearBoundaryConditions();
+	if (p_body->rotation_lock != nullptr) {
+		scene->DestroyConstraint(p_body->rotation_lock);
+		p_body->rotation_lock = nullptr;
+	}
 
+	mochi::Error error;
 	const Transform3D root_transform = p_body->transform * p_body->root_local_transform;
 	const Vector3 center_of_mass = p_body->transform.xform(p_body->mass_properties.center_of_mass);
 	mochi::real values[6];
@@ -305,11 +276,26 @@ void SuperdexSimulation::_apply_axis_locks(Body *p_body) {
 			values[count++] = rotation[i];
 		}
 	} else if (locked_angular != 0) {
-		WARN_PRINT_ONCE("Superdex physics can only lock rotation around all three axes at once. Locks on one or two rotation axes are ignored.");
+		if (world_anchor == nullptr) {
+			world_anchor = _create_helper_actor(Transform3D(), 1.0);
+			ERR_FAIL_NULL(world_anchor);
+			_pin_actor(world_anchor, Transform3D());
+		}
+		const auto get_range = [&](PS3DE::BodyAxis p_axis) {
+			const mochi::real angle = (locked_angular & p_axis) ? 0.0 : Math::TAU;
+			return mochi::Real2{ -angle, angle };
+		};
+		mochi::JointRotationRangeConstraintParams params;
+		params.actorA = world_anchor->GetHandle();
+		params.actorB = p_body->root_link->GetHandle();
+		params.angleRangeX = get_range(PS3DE::BODY_AXIS_ANGULAR_X);
+		params.angleRangeY = get_range(PS3DE::BODY_AXIS_ANGULAR_Y);
+		params.angleRangeZ = get_range(PS3DE::BODY_AXIS_ANGULAR_Z);
+		p_body->rotation_lock = scene->CreateJointRotationRangeConstraint(params, error);
+		CHECK_SUPERDEX(error, p_body, "lock rotation axes");
 	}
 
 	if (count > 0) {
-		mochi::Error error;
 		p_body->root->AddBoundaryConditionDofsWorld(mochi::Span<const int>(axes, count), mochi::Span<const mochi::real>(values, count), error);
 		CHECK_SUPERDEX(error, p_body, "lock axes");
 	}
@@ -347,6 +333,7 @@ void SuperdexSimulation::_apply_settings(Body *p_body, const SuperdexBodyCommand
 	}
 	p_body->locked_axes = p_command.locked_axes;
 	_apply_axis_locks(p_body);
+	_apply_contact_queries(p_body, p_command.max_contacts);
 	CHECK_SUPERDEX(error, p_body, "apply settings");
 }
 
@@ -462,8 +449,10 @@ void SuperdexSimulation::_pre_substep(Body *p_body, double p_step, int p_index, 
 		return;
 	}
 
-	Vector3 force = p_body->force;
-	Vector3 torque = p_body->torque;
+	Vector3 force = p_body->force + p_body->joint_force;
+	Vector3 torque = p_body->torque + p_body->joint_torque;
+	p_body->joint_force = Vector3();
+	p_body->joint_torque = Vector3();
 	if (p_index == 0) {
 		force += p_body->impulse / p_step;
 		torque += p_body->torque_impulse / p_step;
@@ -498,7 +487,90 @@ void SuperdexSimulation::_pre_substep(Body *p_body, double p_step, int p_index, 
 	CHECK_SUPERDEX(error, p_body, "apply forces");
 }
 
-void SuperdexSimulation::_read_state(Body *p_body, double p_duration, LocalVector<SuperdexBodyState> &r_states) {
+void SuperdexSimulation::_apply_contact_queries(Body *p_body, int p_max_contacts) {
+	if ((p_max_contacts > 0) == (p_body->max_contacts > 0)) {
+		p_body->max_contacts = p_max_contacts;
+		return;
+	}
+	p_body->max_contacts = p_max_contacts;
+	for (uint32_t i = 0; i < p_body->actors.size(); i++) {
+		if (p_max_contacts == 0) {
+			p_body->actors[i]->CancelQuery(p_body->contact_queries[i]);
+			continue;
+		}
+		mochi::Error error;
+		p_body->contact_queries.push_back(p_body->actors[i]->RegisterQuery(mochi::QueryType::ContactPoints, error));
+		CHECK_SUPERDEX(error, p_body, "report contacts");
+	}
+	if (p_max_contacts == 0) {
+		p_body->contact_queries.clear();
+	}
+}
+
+void SuperdexSimulation::_read_contacts(Body *p_body, double p_tick_duration, LocalVector<SuperdexContact> &r_contacts) {
+	// Superdex samples surfaces, so there can be hundreds of points. The strongest ones are kept.
+	LocalVector<SuperdexContact> contacts;
+	for (uint32_t i = 0; i < p_body->actors.size(); i++) {
+		mochi::Error error;
+		const mochi::ActorHandle handle = p_body->actors[i]->GetHandle();
+		const mochi::Span<const mochi::ContactPoint> points = p_body->actors[i]->GetContactPointsWorld(error);
+		CHECK_SUPERDEX(error, p_body, "read contacts");
+		for (const mochi::ContactPoint &point : points) {
+			const Vector3 force = to_godot(point.force);
+			if (force == Vector3() && point.distance > 0) {
+				continue;
+			}
+			const bool is_a = point.actorA == handle;
+			SuperdexContact contact;
+			contact.position = to_godot(is_a ? point.posA : point.posB);
+			contact.normal = to_godot(point.normal) * (is_a ? 1.0 : -1.0);
+			contact.impulse = force * (is_a ? p_tick_duration : -p_tick_duration);
+			contact.velocity = to_godot(is_a ? point.pointVelocityA : point.pointVelocityB);
+			contact.shape = p_body->shape_indices[i];
+			contact.collider_position = to_godot(is_a ? point.posB : point.posA);
+			contact.collider_velocity = to_godot(is_a ? point.pointVelocityB : point.pointVelocityA);
+			const uint64_t collider = (is_a ? point.actorB : point.actorA).value;
+			const Pair<Body *, int> *owner = actor_owners.getptr(collider);
+			if (owner != nullptr) {
+				contact.collider = owner->first->rid;
+				contact.collider_shape = owner->second;
+			} else {
+				contact.collider_actor = collider;
+			}
+			contacts.push_back(contact);
+		}
+	}
+
+	struct Stronger {
+		bool operator()(const SuperdexContact &p_a, const SuperdexContact &p_b) const { return p_a.impulse.length_squared() > p_b.impulse.length_squared(); }
+	};
+	contacts.sort_custom<Stronger>();
+
+	// Start with one for each collider, so that none of them go unnoticed.
+	LocalVector<const SuperdexContact *> others;
+	for (const SuperdexContact &contact : contacts) {
+		bool is_new = true;
+		for (const SuperdexContact &reported : r_contacts) {
+			if (reported.collider == contact.collider && reported.collider_actor == contact.collider_actor && reported.collider_shape == contact.collider_shape && reported.shape == contact.shape) {
+				is_new = false;
+				break;
+			}
+		}
+		if (!is_new) {
+			others.push_back(&contact);
+		} else if ((int)r_contacts.size() < p_body->max_contacts) {
+			r_contacts.push_back(contact);
+		}
+	}
+	for (const SuperdexContact *contact : others) {
+		if ((int)r_contacts.size() >= p_body->max_contacts) {
+			break;
+		}
+		r_contacts.push_back(*contact);
+	}
+}
+
+void SuperdexSimulation::_read_state(Body *p_body, double p_duration, double p_tick_duration, LocalVector<SuperdexBodyState> &r_states) {
 	SuperdexBodyState state;
 	state.body = p_body->rid;
 	state.transform_id = p_body->transform_id;
@@ -546,12 +618,24 @@ void SuperdexSimulation::_read_state(Body *p_body, double p_duration, LocalVecto
 		state.linear_velocity = linear_velocity;
 		state.angular_velocity = angular_velocity;
 	}
+	if (p_body->max_contacts > 0) {
+		_read_contacts(p_body, p_tick_duration, state.contacts);
+	}
 	r_states.push_back(state);
 }
 
 void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, LocalVector<SuperdexBodyState> &r_states) {
 	scene = p_scene;
+	const bool had_world_anchor = world_anchor != nullptr;
 
+	for (const RID &rid : p_step.removed_joints) {
+		Joint **joint = joints.getptr(rid);
+		if (joint != nullptr) {
+			_destroy_joint_actors(*joint);
+			memdelete(*joint);
+			joints.erase(rid);
+		}
+	}
 	for (const RID &rid : p_step.removed_bodies) {
 		Body **body = bodies.getptr(rid);
 		if (body != nullptr) {
@@ -564,6 +648,16 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 		_apply_command(command);
 	}
 	_apply_exceptions(p_step.bodies);
+	for (const SuperdexJointCommand &command : p_step.joints) {
+		_apply_joint_command(command);
+	}
+	bool helpers_changed = world_anchor != nullptr && !had_world_anchor;
+	for (const KeyValue<RID, Joint *> &E : joints) {
+		if (E.value->needs_build) {
+			_build_joint(E.value);
+			helpers_changed = true;
+		}
+	}
 	for (const Ref<SuperdexSpaceObject> &object : p_step.removed_objects) {
 		// It may have been removed before a step could create it.
 		if (object->created) {
@@ -575,15 +669,22 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 		if (!object->created) {
 			object->created = true;
 			object->create(scene);
+			helpers_changed = true;
 		}
 	}
 	for (const std::function<void(mochi::Scene *)> &callback : p_step.callbacks) {
 		callback(scene);
 	}
+	if (helpers_changed && (world_anchor != nullptr || !joints.is_empty())) {
+		_ignore_contacts_with_helpers();
+	}
 
 	const double substep = p_step.tick_duration / p_step.substeps;
 	const int count = p_step.ticks * p_step.substeps;
 	for (int i = 0; i < count; i++) {
+		for (const KeyValue<RID, Joint *> &E : joints) {
+			_pre_substep_joint(E.value, substep, i, count);
+		}
 		for (const KeyValue<RID, Body *> &E : bodies) {
 			_pre_substep(E.value, substep, i, count);
 		}
@@ -599,7 +700,7 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 
 	r_states.clear();
 	for (const KeyValue<RID, Body *> &E : bodies) {
-		_read_state(E.value, p_step.tick_duration * p_step.ticks, r_states);
+		_read_state(E.value, p_step.tick_duration * p_step.ticks, p_step.tick_duration, r_states);
 	}
 }
 
@@ -615,6 +716,9 @@ mochi::Actor *SuperdexSimulation::get_actor(RID p_body) const {
 }
 
 SuperdexSimulation::~SuperdexSimulation() {
+	for (const KeyValue<RID, Joint *> &E : joints) {
+		memdelete(E.value);
+	}
 	for (const KeyValue<RID, Body *> &E : bodies) {
 		memdelete(E.value);
 	}

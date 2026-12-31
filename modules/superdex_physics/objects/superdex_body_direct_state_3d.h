@@ -88,18 +88,18 @@ public:
 	virtual void set_collision_mask(uint32_t p_mask) override;
 	virtual uint32_t get_collision_mask() const override;
 
-	virtual int get_contact_count() const override { return 0; }
-	virtual Vector3 get_contact_local_position(int p_contact_idx) const override { return Vector3(); }
-	virtual Vector3 get_contact_local_normal(int p_contact_idx) const override { return Vector3(); }
-	virtual Vector3 get_contact_impulse(int p_contact_idx) const override { return Vector3(); }
-	virtual int get_contact_local_shape(int p_contact_idx) const override { return 0; }
-	virtual Vector3 get_contact_local_velocity_at_position(int p_contact_idx) const override { return Vector3(); }
-	virtual RID get_contact_collider(int p_contact_idx) const override { return RID(); }
-	virtual Vector3 get_contact_collider_position(int p_contact_idx) const override { return Vector3(); }
-	virtual ObjectID get_contact_collider_id(int p_contact_idx) const override { return ObjectID(); }
-	virtual Object *get_contact_collider_object(int p_contact_idx) const override { return nullptr; }
-	virtual int get_contact_collider_shape(int p_contact_idx) const override { return 0; }
-	virtual Vector3 get_contact_collider_velocity_at_position(int p_contact_idx) const override { return Vector3(); }
+	virtual int get_contact_count() const override;
+	virtual Vector3 get_contact_local_position(int p_contact_idx) const override;
+	virtual Vector3 get_contact_local_normal(int p_contact_idx) const override;
+	virtual Vector3 get_contact_impulse(int p_contact_idx) const override;
+	virtual int get_contact_local_shape(int p_contact_idx) const override;
+	virtual Vector3 get_contact_local_velocity_at_position(int p_contact_idx) const override;
+	virtual RID get_contact_collider(int p_contact_idx) const override;
+	virtual Vector3 get_contact_collider_position(int p_contact_idx) const override;
+	virtual ObjectID get_contact_collider_id(int p_contact_idx) const override;
+	virtual Object *get_contact_collider_object(int p_contact_idx) const override;
+	virtual int get_contact_collider_shape(int p_contact_idx) const override;
+	virtual Vector3 get_contact_collider_velocity_at_position(int p_contact_idx) const override;
 
 	virtual real_t get_step() const override;
 	virtual void integrate_forces() override;
