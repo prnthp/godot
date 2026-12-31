@@ -621,11 +621,12 @@ TEST_CASE("[SuperdexPhysics] Baked models from collision shapes") {
 	check_cell_size(edge_length * 0.5);
 	REQUIRE(model->bake_sdf(0.02) == OK);
 	check_cell_size(0.02);
-	CHECK(model->get_cell_size() == doctest::Approx(0.02));
-	model->set_relative_cell_size(0.25);
+	CHECK(model->get_sdf_resolution_mode() == SuperdexModel::SDF_RESOLUTION_EXPLICIT);
+	CHECK(model->get_sdf_resolution_delta().is_equal_approx(Vector3(0.02, 0.02, 0.02)));
+	model->set_sdf_resolution_mode(SuperdexModel::SDF_RESOLUTION_MEAN_EDGE);
+	model->set_sdf_resolution_delta(Vector3(0.25, 0.25, 0.25));
 	REQUIRE(model->bake_sdf() == OK);
 	check_cell_size(edge_length * 0.25);
-	CHECK(model->get_cell_size() == 0.0);
 
 	Ref<SuperdexSDFShape3D> shape;
 	shape.instantiate();
@@ -646,6 +647,81 @@ TEST_CASE("[SuperdexPhysics] Baked models from collision shapes") {
 	CHECK(get_sdf_bake_count() == bake_count + 1);
 	CHECK(Math::abs(world.get_position(baked).y - 0.5) < 0.02);
 	CHECK(Math::abs(world.get_position(original).y - 0.5) < 0.02);
+}
+
+TEST_CASE("[SuperdexPhysics] SDF parameters") {
+	const Vector3 size(0.4, 1.0, 0.2);
+	Ref<BoxMesh> box;
+	box.instantiate();
+	box->set_size(size);
+	Ref<SuperdexModel> model;
+	model.instantiate();
+	REQUIRE(model->create_from_mesh(box) == OK);
+
+	// Every mode, with the length that it refers to. The edges are those of the model, which has smaller triangles.
+	const PackedVector3Array faces = model->get_surface_faces();
+	real_t shortest = Math::INF;
+	real_t longest = 0.0;
+	real_t sum = 0.0;
+	for (int i = 0; i < faces.size(); i++) {
+		const real_t length = faces[i].distance_to(faces[i % 3 == 2 ? i - 2 : i + 1]);
+		shortest = MIN(shortest, length);
+		longest = MAX(longest, length);
+		sum += length;
+	}
+	const real_t references[SuperdexModel::SDF_RESOLUTION_MAX] = { size.y, size.z, (size.x + size.y + size.z) / (real_t)3.0, longest, shortest, sum / faces.size(), 1.0 };
+	const real_t padding = 0.03;
+	model->set_sdf_boundary_padding(padding);
+	const Vector3 grid_size = size + Vector3(1, 1, 1) * 2.0 * padding;
+	for (int mode = 0; mode < SuperdexModel::SDF_RESOLUTION_MAX; mode++) {
+		CAPTURE(mode);
+		// Different along each axis.
+		const Vector3 cell(0.021, 0.043, 0.0123);
+		model->set_sdf_resolution_mode((SuperdexModel::SDFResolutionMode)mode);
+		model->set_sdf_resolution_delta(cell / references[mode]);
+		REQUIRE(model->bake_sdf() == OK);
+		CHECK(model->get_sdf_grid_resolution() == Vector3i((grid_size / cell).ceil()));
+		CHECK(model->get_sdf_aabb().is_equal_approx(AABB(-grid_size * 0.5, grid_size)));
+	}
+
+	model->set_sdf_resolution_delta(Vector3(1, 1, 1));
+	REQUIRE(model->bake_sdf() == OK);
+	CHECK(model->get_sdf_grid_resolution() == Vector3i(6, 6, 6));
+	model->set_sdf_min_grid_resolution(Vector3i(10, 20, 30));
+	REQUIRE(model->bake_sdf() == OK);
+	CHECK(model->get_sdf_grid_resolution() == Vector3i(10, 20, 30));
+
+	// Too many cells.
+	ERR_PRINT_OFF;
+	model->set_sdf_resolution_delta(Vector3(0.0001, 0.0001, 0.0001));
+	REQUIRE(model->bake_sdf() == OK);
+	const Vector3i resolution = model->get_sdf_grid_resolution();
+	CHECK((int64_t)resolution.x * resolution.y * resolution.z <= 2'000'000);
+	CHECK((int64_t)resolution.x * resolution.y * resolution.z > 1'800'000);
+	model->set_sdf_min_grid_resolution(Vector3i(1000, 1000, 1000));
+	CHECK(model->bake_sdf() != OK);
+	CHECK(model->get_sdf_grid_resolution() == resolution);
+
+	// Invalid values are ignored.
+	model->set_sdf_resolution_delta(Vector3(0.5, 0, 0.5));
+	model->set_sdf_boundary_padding(-1.0);
+	model->set_sdf_min_grid_resolution(Vector3i(0, 6, 6));
+	ERR_PRINT_ON;
+	CHECK(model->get_sdf_resolution_delta().is_equal_approx(Vector3(0.0001, 0.0001, 0.0001)));
+	CHECK(model->get_sdf_boundary_padding() == doctest::Approx(padding));
+	CHECK(model->get_sdf_min_grid_resolution() == Vector3i(1000, 1000, 1000));
+
+	// Files that were saved before there were these parameters.
+	model.instantiate();
+	model->set("cell_size", 0.0);
+	model->set("relative_cell_size", 0.3);
+	CHECK(model->get_sdf_resolution_mode() == SuperdexModel::SDF_RESOLUTION_MEAN_EDGE);
+	CHECK(model->get_sdf_resolution_delta().is_equal_approx(Vector3(0.3, 0.3, 0.3)));
+	model.instantiate();
+	model->set("cell_size", 0.05);
+	model->set("relative_cell_size", 0.3);
+	CHECK(model->get_sdf_resolution_mode() == SuperdexModel::SDF_RESOLUTION_EXPLICIT);
+	CHECK(model->get_sdf_resolution_delta().is_equal_approx(Vector3(0.05, 0.05, 0.05)));
 }
 
 SuperdexActorGroup::Builder make_prefab_builder(const Ref<SuperdexPrefab> &p_prefab, const Transform3D &p_transform, real_t p_scale);

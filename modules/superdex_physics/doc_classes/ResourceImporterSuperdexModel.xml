@@ -15,11 +15,17 @@
 		<member name="sdf/bake" type="int" setter="" getter="" default="1">
 			Whether to bake a signed distance field. Studio normally does this already.
 		</member>
-		<member name="sdf/cell_size" type="float" setter="" getter="" default="0.0">
-			The size of the cells in meters if the SDF is baked during import. If [code]0[/code], [member sdf/relative_cell_size] is used instead.
+		<member name="sdf/boundary_padding" type="float" setter="" getter="" default="0.005">
+			See [member SuperdexModel.sdf_boundary_padding]. Only used if the SDF is baked during import.
 		</member>
-		<member name="sdf/relative_cell_size" type="float" setter="" getter="" default="0.5">
-			The size of the cells relative to the average length of the triangles' edges.
+		<member name="sdf/min_grid_resolution" type="Vector3i" setter="" getter="" default="Vector3i(6, 6, 6)">
+			See [member SuperdexModel.sdf_min_grid_resolution]. Only used if the SDF is baked during import.
+		</member>
+		<member name="sdf/resolution_delta" type="Vector3" setter="" getter="" default="Vector3(0.5, 0.5, 0.5)">
+			See [member SuperdexModel.sdf_resolution_delta]. Only used if the SDF is baked during import.
+		</member>
+		<member name="sdf/resolution_mode" type="int" setter="" getter="" default="5">
+			See [member SuperdexModel.sdf_resolution_mode]. Only used if the SDF is baked during import.
 		</member>
 	</members>
 </class>

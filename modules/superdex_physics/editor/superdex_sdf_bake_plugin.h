@@ -30,29 +30,30 @@
 
 #pragma once
 
+#include "../resources/superdex_model.h"
+
 #include "editor/inspector/editor_inspector.h"
 #include "editor/plugins/editor_plugin.h"
 #include "scene/gui/box_container.h"
 
 class CollisionObject3D;
-class EditorSpinSlider;
-class OptionButton;
+class EditorPropertyVector3;
 
 // Bakes every SDF that a body would otherwise need to bake while the game runs.
 class SuperdexSDFBakeControls : public VBoxContainer {
 	GDCLASS(SuperdexSDFBakeControls, VBoxContainer);
 
-	enum Unit {
-		UNIT_EDGES,
-		UNIT_METERS,
-	};
-
 	ObjectID body_id;
-	EditorSpinSlider *relative_size = nullptr;
-	EditorSpinSlider *size = nullptr;
-	OptionButton *unit = nullptr;
+	// An empty model that only holds the settings.
+	Ref<SuperdexModel> settings;
+	LocalVector<EditorProperty *> editors;
+	EditorPropertyVector3 *delta_editor = nullptr;
+	// Kept for each mode, because the same number means something very different in another one.
+	Vector3 deltas[SuperdexModel::SDF_RESOLUTION_MAX];
 
-	void _unit_selected(int p_unit);
+	void _add_editor(EditorProperty *p_editor, const StringName &p_property, const String &p_label);
+	void _update_editors();
+	void _setting_changed(const StringName &p_property, const Variant &p_value, const StringName &p_field, bool p_changing);
 	void _bake_pressed();
 	void _bake(CollisionObject3D *p_body);
 

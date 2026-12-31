@@ -13,7 +13,8 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="cell_size" type="float" default="0.0" />
 			<description>
-				Bakes the SDF again. If [param cell_size] is [code]0[/code], [member relative_cell_size] is used instead. Smaller cells are more accurate, but baking and loading take longer. The size is limited so that there are never more than 2 million cells, and at least 6 along each axis.
+				Bakes the SDF again with [member sdf_resolution_mode], [member sdf_resolution_delta], [member sdf_boundary_padding] and [member sdf_min_grid_resolution]. If [param cell_size] isn't [code]0[/code], the mode is changed to [constant SDF_RESOLUTION_EXPLICIT] and the delta to this size in meters.
+				Smaller cells are more accurate, but baking and loading take longer. If there would be more than 2 million cells, they are made larger and a warning is printed.
 			</description>
 		</method>
 		<method name="create_from_faces">
@@ -21,7 +22,7 @@
 			<param index="0" name="faces" type="PackedVector3Array" />
 			<param index="1" name="cell_size" type="float" default="0.0" />
 			<description>
-				Creates the model from triangles, in the same format as [method ConcavePolygonShape3D.set_faces] and with the same winding order, and bakes its SDF. An SDF needs an inside, so parts that aren't closed are thickened behind their front side.
+				Creates the model from triangles, in the same format as [method ConcavePolygonShape3D.set_faces] and with the same winding order, and bakes its SDF. An SDF needs an inside, so parts that aren't closed are thickened behind their front side. Meshes with few triangles are divided into smaller ones. For [param cell_size], see [method bake_sdf].
 			</description>
 		</method>
 		<method name="create_from_mesh">
@@ -66,10 +67,22 @@
 				Returns what the mesh is made of.
 			</description>
 		</method>
+		<method name="get_sdf_aabb" qualifiers="const">
+			<return type="AABB" />
+			<description>
+				Returns the bounding box of the SDF's grid, which includes the padding.
+			</description>
+		</method>
 		<method name="get_sdf_cell_size" qualifiers="const">
 			<return type="float" />
 			<description>
-				Returns the distance between two samples of the SDF in meters, or [code]0[/code] if there is none.
+				Returns the distance between two samples of the SDF in meters, or [code]0[/code] if there is none. If it differs between the axes, this is the largest one.
+			</description>
+		</method>
+		<method name="get_sdf_grid_resolution" qualifiers="const">
+			<return type="Vector3i" />
+			<description>
+				Returns the number of cells that the SDF has along each axis, or zero if there is none.
 			</description>
 		</method>
 		<method name="get_sdf_surface_faces" qualifiers="const">
@@ -117,11 +130,18 @@
 		<member name="bake" type="Callable" setter="" getter="_get_bake_button" default="Callable()">
 			Bakes [member source_mesh], or the existing mesh if that's empty. This is a button in the inspector.
 		</member>
-		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="0.0">
-			The cell size for [member bake] in meters. If [code]0[/code], [member relative_cell_size] is used instead. Baking with another size changes this.
+		<member name="sdf_boundary_padding" type="float" setter="set_sdf_boundary_padding" getter="get_sdf_boundary_padding" default="0.005">
+			How far the SDF's grid extends past the mesh in each direction, in meters. This doesn't change where things collide. If it's smaller than the distance at which contacts are found, collisions still work, but Superdex has to use a slower method. Small objects get many more cells from a large padding.
 		</member>
-		<member name="relative_cell_size" type="float" setter="set_relative_cell_size" getter="get_relative_cell_size" default="0.5">
-			The cell size relative to the average length of the triangles' edges, for when no size in meters is given. Meshes with few triangles and sharp corners, such as a wedge, need smaller values, because an SDF rounds off corners by about the size of a cell.
+		<member name="sdf_min_grid_resolution" type="Vector3i" setter="set_sdf_min_grid_resolution" getter="get_sdf_min_grid_resolution" default="Vector3i(6, 6, 6)">
+			The lowest number of cells along each axis. It makes the cells smaller if there would be fewer, which helps with thin objects.
+		</member>
+		<member name="sdf_resolution_delta" type="Vector3" setter="set_sdf_resolution_delta" getter="get_sdf_resolution_delta" default="Vector3(0.5, 0.5, 0.5)">
+			The largest size of the SDF's cells along each axis, as a multiple of the length that [member sdf_resolution_mode] selects. It's in meters if that's [constant SDF_RESOLUTION_EXPLICIT]. Cells can be a bit smaller, because their number is rounded up.
+			An SDF rounds off corners by about the size of a cell, so meshes with few triangles and sharp corners, such as a wedge, need smaller values.
+		</member>
+		<member name="sdf_resolution_mode" type="int" setter="set_sdf_resolution_mode" getter="get_sdf_resolution_mode" enum="SuperdexModel.SDFResolutionMode" default="5">
+			What the size of the SDF's cells is relative to. The same value of [member sdf_resolution_delta] means something very different in each mode, so change both.
 		</member>
 		<member name="source_mesh" type="Mesh" setter="set_source_mesh" getter="get_source_mesh">
 			The mesh for [member bake]. It isn't saved.
@@ -139,6 +159,27 @@
 		</constant>
 		<constant name="ELEMENT_TETRAHEDRA" value="4" enum="ElementType">
 			Tetrahedra, for soft bodies. Rigid bodies only use the outside.
+		</constant>
+		<constant name="SDF_RESOLUTION_LARGEST_AXIS" value="0" enum="SDFResolutionMode">
+			The longest side of the mesh's bounding box.
+		</constant>
+		<constant name="SDF_RESOLUTION_SMALLEST_AXIS" value="1" enum="SDFResolutionMode">
+			The shortest side of the mesh's bounding box.
+		</constant>
+		<constant name="SDF_RESOLUTION_MEAN_AXIS" value="2" enum="SDFResolutionMode">
+			The average side of the mesh's bounding box.
+		</constant>
+		<constant name="SDF_RESOLUTION_LARGEST_EDGE" value="3" enum="SDFResolutionMode">
+			The longest edge of the model's triangles.
+		</constant>
+		<constant name="SDF_RESOLUTION_SMALLEST_EDGE" value="4" enum="SDFResolutionMode">
+			The shortest edge of the model's triangles. A single tiny triangle leads to a very large number of cells.
+		</constant>
+		<constant name="SDF_RESOLUTION_MEAN_EDGE" value="5" enum="SDFResolutionMode">
+			The average edge of the model's triangles.
+		</constant>
+		<constant name="SDF_RESOLUTION_EXPLICIT" value="6" enum="SDFResolutionMode">
+			Nothing, the size is in meters.
 		</constant>
 	</constants>
 </class>

@@ -55,9 +55,13 @@ SuperdexTriMesh get_sdf_surface(const mochi::ModelData &p_model);
 // Zero if there's no SDF.
 real_t get_sdf_cell_size(const mochi::ModelData &p_model);
 
-// If the cell size is 0, the relative one is used, which is a multiple of the average edge length. It's never so small
-// that there would be more cells than the maximum, because memory and baking time depend on that.
-bool bake_sdf(mochi::ModelData &r_model, real_t p_cell_size = 0.0, real_t p_relative_cell_size = SuperdexModel::DEFAULT_RELATIVE_CELL_SIZE, int p_max_cells = 2'000'000);
+// The bounds of the grid, which include the padding.
+AABB get_sdf_aabb(const mochi::ModelData &p_model);
+
+// The defaults of `SuperdexModel`, which are a bit different from Superdex's.
+mochi::GridSdfParams get_default_sdf_params();
+// The cells are made larger if there would be more than the maximum, because memory and baking time depend on that.
+bool bake_sdf(mochi::ModelData &r_model, const mochi::GridSdfParams &p_params = get_default_sdf_params());
 // For shapes that are only known while the game runs. Slow results are kept on disk for the next time.
 bool bake_sdf_cached(mochi::ModelData &r_model);
 // How many SDFs were baked so far, to check that baked ones get used.

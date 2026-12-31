@@ -253,31 +253,112 @@ real_t SuperdexModelUtils::get_sdf_cell_size(const mochi::ModelData &p_model) {
 		return 0.0;
 	}
 	const mochi::GridSdfData &sdf = *p_model.sdf;
-	const real_t scale = sdf.scale.has_value() ? Math::abs((*sdf.scale)[0]) : 1.0;
-	return (sdf.bounds.GetMax()[0] - sdf.bounds.GetMin()[0]) / (sdf.dims[0] - 1) * scale;
+	real_t cell_size = 0.0;
+	for (int i = 0; i < 3; i++) {
+		const real_t scale = sdf.scale.has_value() ? Math::abs((*sdf.scale)[i]) : 1.0;
+		cell_size = MAX(cell_size, (real_t)(sdf.bounds.GetMax()[i] - sdf.bounds.GetMin()[i]) / (sdf.dims[i] - 1) * scale);
+	}
+	return cell_size;
 }
 
-bool SuperdexModelUtils::bake_sdf(mochi::ModelData &r_model, real_t p_cell_size, real_t p_relative_cell_size, int p_max_cells) {
-	ERR_FAIL_COND_V(p_cell_size <= 0.0 && p_relative_cell_size <= 0.0, false);
-	const SuperdexTriMesh surface = get_surface(r_model);
-	ERR_FAIL_COND_V_MSG(surface.indices.is_empty(), false, "Can't bake an SDF without a mesh.");
-
-	mochi::GridSdfParams params;
-	const Vector3 size = surface.get_aabb().size + Vector3(1, 1, 1) * (2.0 * params.boundaryPaddingDist);
-	real_t cell_size = p_cell_size;
-	if (cell_size <= 0.0) {
-		cell_size = surface.get_mean_edge_length() * p_relative_cell_size;
+AABB SuperdexModelUtils::get_sdf_aabb(const mochi::ModelData &p_model) {
+	if (!p_model.sdf.has_value()) {
+		return AABB();
 	}
-	cell_size = MAX(cell_size, Math::pow(size.x * size.y * size.z / p_max_cells, (real_t)(1.0 / 3.0)));
-	params.resolutionMode = mochi::GridSdfResolutionMode::Explicit;
-	params.resolutionDelta = { (mochi::real)cell_size, (mochi::real)cell_size, (mochi::real)cell_size };
+	const mochi::GridSdfData &sdf = *p_model.sdf;
+	const Vector3 scale = sdf.scale.has_value() ? to_godot(*sdf.scale) : Vector3(1, 1, 1);
+	const mochi::TransformRT transform(sdf.rotation.has_value() ? *sdf.rotation : mochi::Quaternion(), sdf.translation.has_value() ? *sdf.translation : mochi::Real3{ 0, 0, 0 });
+	const Vector3 origin = to_godot(sdf.bounds.GetMin());
+	return to_godot(transform).scaled_local(scale).xform(AABB(origin, to_godot(sdf.bounds.GetMax()) - origin));
+}
+
+mochi::GridSdfParams SuperdexModelUtils::get_default_sdf_params() {
+	mochi::GridSdfParams params;
+	params.resolutionMode = mochi::GridSdfResolutionMode::MeanEdge;
+	params.resolutionDelta = to_superdex(SuperdexModel::get_default_sdf_resolution_delta(SuperdexModel::SDF_RESOLUTION_MEAN_EDGE));
+	params.boundaryPaddingDist = (mochi::real)SuperdexModel::DEFAULT_SDF_BOUNDARY_PADDING;
+	constexpr int MIN_RESOLUTION = SuperdexModel::DEFAULT_SDF_MIN_GRID_RESOLUTION;
+	params.minGridResolution = { MIN_RESOLUTION, MIN_RESOLUTION, MIN_RESOLUTION };
+	return params;
+}
+
+// The length that the resolution delta is relative to.
+static real_t get_reference_length(const SuperdexTriMesh &p_mesh, mochi::GridSdfResolutionMode p_mode) {
+	const Vector3 size = p_mesh.get_aabb().size;
+	switch (p_mode) {
+		case mochi::GridSdfResolutionMode::LargestAxis:
+			return size[size.max_axis_index()];
+		case mochi::GridSdfResolutionMode::SmallestAxis:
+			return size[size.min_axis_index()];
+		case mochi::GridSdfResolutionMode::MeanAxis:
+			return (size.x + size.y + size.z) / 3.0;
+		case mochi::GridSdfResolutionMode::MeanEdge:
+			return p_mesh.get_mean_edge_length();
+		case mochi::GridSdfResolutionMode::LargestEdge:
+		case mochi::GridSdfResolutionMode::SmallestEdge: {
+			real_t shortest = Math::INF;
+			real_t longest = 0.0;
+			for (uint32_t i = 0; i < p_mesh.indices.size(); i += 3) {
+				for (int j = 0; j < 3; j++) {
+					const real_t length = p_mesh.vertices[p_mesh.indices[i + j]].distance_to(p_mesh.vertices[p_mesh.indices[i + (j + 1) % 3]]);
+					shortest = MIN(shortest, length);
+					longest = MAX(longest, length);
+				}
+			}
+			return p_mode == mochi::GridSdfResolutionMode::LargestEdge ? longest : shortest;
+		}
+		default:
+			return 1.0;
+	}
+}
+
+static bool bake_sdf_limited(mochi::ModelData &r_model, mochi::GridSdfParams p_params, int p_max_cells, bool p_warn) {
+	static_assert((int)mochi::GridSdfResolutionMode::LargestAxis == SuperdexModel::SDF_RESOLUTION_LARGEST_AXIS);
+	static_assert((int)mochi::GridSdfResolutionMode::SmallestAxis == SuperdexModel::SDF_RESOLUTION_SMALLEST_AXIS);
+	static_assert((int)mochi::GridSdfResolutionMode::MeanAxis == SuperdexModel::SDF_RESOLUTION_MEAN_AXIS);
+	static_assert((int)mochi::GridSdfResolutionMode::LargestEdge == SuperdexModel::SDF_RESOLUTION_LARGEST_EDGE);
+	static_assert((int)mochi::GridSdfResolutionMode::SmallestEdge == SuperdexModel::SDF_RESOLUTION_SMALLEST_EDGE);
+	static_assert((int)mochi::GridSdfResolutionMode::MeanEdge == SuperdexModel::SDF_RESOLUTION_MEAN_EDGE);
+	static_assert((int)mochi::GridSdfResolutionMode::Explicit == SuperdexModel::SDF_RESOLUTION_EXPLICIT);
+	static_assert((int)mochi::GridSdfResolutionMode::Count == SuperdexModel::SDF_RESOLUTION_MAX);
+
+	const SuperdexTriMesh surface = SuperdexModelUtils::get_surface(r_model);
+	ERR_FAIL_COND_V_MSG(surface.indices.is_empty(), false, "Can't bake an SDF without a mesh.");
+	const mochi::Int3 min_resolution = p_params.minGridResolution;
+	ERR_FAIL_COND_V_MSG((double)min_resolution[0] * min_resolution[1] * min_resolution[2] > p_max_cells, false, vformat("The minimum grid resolution of an SDF can't have more than %d cells in total.", p_max_cells));
+
+	const Vector3 size = surface.get_aabb().size + Vector3(1, 1, 1) * (2.0 * p_params.boundaryPaddingDist);
+	const auto get_cell_count = [&](const Vector3 &p_cell) {
+		double count = 1.0;
+		for (int i = 0; i < 3; i++) {
+			count *= MAX(Math::ceil((double)size[i] / p_cell[i]), (double)min_resolution[i]);
+		}
+		return count;
+	};
+	const Vector3 wanted_cell = to_godot(p_params.resolutionDelta) * get_reference_length(surface, p_params.resolutionMode);
+	// Superdex reports it if the mesh has no size to refer to.
+	if (wanted_cell[wanted_cell.min_axis_index()] > 0.0 && get_cell_count(wanted_cell) > p_max_cells) {
+		Vector3 cell = wanted_cell;
+		for (double count = get_cell_count(cell); count > p_max_cells; count = get_cell_count(cell)) {
+			cell *= MAX(Math::pow(count / p_max_cells, 1.0 / 3.0), 1.001);
+		}
+		p_params.resolutionMode = mochi::GridSdfResolutionMode::Explicit;
+		p_params.resolutionDelta = to_superdex(cell);
+		if (p_warn) {
+			WARN_PRINT(vformat("An SDF with these settings would have more than %d cells. Its cells are %s m large instead of %s m.", p_max_cells, String::num(cell[cell.max_axis_index()], 6), String::num(wanted_cell[wanted_cell.max_axis_index()], 6)));
+		}
+	}
 
 	mochi::Error error;
 	r_model.sdf.reset();
-	mochi::model_utils::BakeSdf(r_model, params, error);
+	mochi::model_utils::BakeSdf(r_model, p_params, error);
 	ERR_FAIL_COND_V_MSG(!error.IsOK(), false, vformat("Failed to bake an SDF: %s", error.GetDescription()));
 	bake_count.increment();
 	return true;
+}
+
+bool SuperdexModelUtils::bake_sdf(mochi::ModelData &r_model, const mochi::GridSdfParams &p_params) {
+	return bake_sdf_limited(r_model, p_params, 2'000'000, true);
 }
 
 static void remove_old_cache_files(const String &p_directory) {
@@ -329,7 +410,7 @@ bool SuperdexModelUtils::bake_sdf_cached(mochi::ModelData &r_model) {
 	}
 
 	const uint64_t start = OS::get_singleton()->get_ticks_usec();
-	if (!bake_sdf(r_model, 0.0, SuperdexModel::DEFAULT_RELATIVE_CELL_SIZE, MAX_CELLS)) {
+	if (!bake_sdf_limited(r_model, get_default_sdf_params(), MAX_CELLS, false)) {
 		return false;
 	}
 	// Tests have no user folder.
