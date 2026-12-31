@@ -45,6 +45,7 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/resource_importer_superdex_bot.h"
 #include "editor/resource_importer_superdex_controller.h"
+#include "editor/resource_importer_superdex_scene.h"
 
 static void initialize_editor() {
 	Ref<ResourceImporterSuperdexBot> bot_importer;
@@ -54,6 +55,10 @@ static void initialize_editor() {
 	Ref<ResourceImporterSuperdexController> controller_importer;
 	controller_importer.instantiate();
 	ResourceFormatImporter::get_singleton()->add_importer(controller_importer);
+
+	Ref<ResourceImporterSuperdexScene> scene_importer;
+	scene_importer.instantiate();
+	ResourceFormatImporter::get_singleton()->add_importer(scene_importer);
 }
 #endif
 
@@ -70,6 +75,7 @@ void initialize_superdex_robotics_module(ModuleInitializationLevel p_level) {
 	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
 		GDREGISTER_CLASS(ResourceImporterSuperdexBot);
 		GDREGISTER_CLASS(ResourceImporterSuperdexController);
+		GDREGISTER_CLASS(ResourceImporterSuperdexScene);
 		EditorNode::add_init_callback(initialize_editor);
 	}
 #endif

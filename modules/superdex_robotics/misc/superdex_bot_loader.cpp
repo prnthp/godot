@@ -72,6 +72,8 @@ Error SuperdexBotLoader::import_file(const String &p_path, ImportedBot &r_bot) {
 	const String absolute_root = ProjectSettings::get_singleton()->globalize_path(root).simplify_path();
 	const String root_prefix = absolute_root.ends_with("/") ? absolute_root : absolute_root + "/";
 
+	const String project_prefix = ProjectSettings::get_singleton()->globalize_path("res://").trim_suffix("/") + "/";
+
 	mochi::Error error;
 	RecordingLoader loader;
 	BotPrefab bot = superdex::robotics::LoadBotPrefab(std::string_view(absolute_path.utf8().get_data()), loader, true, error);
@@ -104,7 +106,9 @@ Error SuperdexBotLoader::import_file(const String &p_path, ImportedBot &r_bot) {
 	};
 	const auto add_render_model = [&](mochi::DynamicString &r_file) {
 		if (!r_file.empty()) {
-			r_file = to_superdex_string(shorten(to_godot_string(r_file).simplify_path()));
+			// Only the path is kept, since Godot imports these. They can be in another folder with assets.
+			const String file = to_godot_string(r_file).simplify_path();
+			r_file = to_superdex_string(file.begins_with(project_prefix) && root_prefix.begins_with(project_prefix) ? root_prefix.path_to_file(file) : shorten(file));
 		}
 	};
 	// Settings can be in a file of their own. Returns false if they can't be used without other files.
@@ -127,8 +131,9 @@ Error SuperdexBotLoader::import_file(const String &p_path, ImportedBot &r_bot) {
 		add_render_model(link.renderModelFile);
 		for (size_t i = 0; i < link.sensors.size();) {
 			BotSensorPrefab &sensor = link.sensors[i];
-			// This type refers to more files from its settings.
-			if (sensor.type == "SENSOR_SEED_V1_MLP" || !add_params(sensor.params)) {
+			// The first type refers to more files from its settings, and the second one needs its own renderer. One
+			// sensor that doesn't work would disable the others too.
+			if (sensor.type == "SENSOR_SEED_V1_MLP" || sensor.type == "SENSOR_CAMERA" || !add_params(sensor.params)) {
 				WARN_PRINT(vformat("The sensor '%s' of '%s' can't be imported.", to_godot_string(sensor.name), p_path));
 				link.sensors.erase(link.sensors.begin() + i);
 			} else {

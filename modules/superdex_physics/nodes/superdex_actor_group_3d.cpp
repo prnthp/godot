@@ -112,7 +112,7 @@ void SuperdexActorGroup3D::create_actor_nodes(Node *p_owner) {
 		transforms[actor.path] = transform;
 
 		const String root = get_root_path();
-		const String render_model_path = root.is_empty() || actor.render_model.is_empty() ? String() : root.path_join(actor.render_model);
+		const String render_model_path = root.is_empty() || actor.render_model.is_empty() ? String() : root.path_join(actor.render_model).simplify_path();
 		if (!render_model_path.is_empty() && ResourceLoader::exists(render_model_path)) {
 			const Ref<PackedScene> scene = ResourceLoader::load(render_model_path);
 			Node3D *model = scene.is_valid() ? Object::cast_to<Node3D>(scene->instantiate(p_owner != nullptr ? PackedScene::GEN_EDIT_STATE_INSTANCE : PackedScene::GEN_EDIT_STATE_DISABLED)) : nullptr;

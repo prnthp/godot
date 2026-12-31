@@ -45,6 +45,7 @@ using mochi::Span;
 #include <superdex_robotics/core/context.h>
 #include <superdex_robotics/core/loader.h>
 #include <superdex_robotics/ik/bot_ik.h>
+#include <superdex_robotics/scene/bot_scene.h>
 #include <superdex_robotics/sensors/sensor_graph.h>
 #include <superdex_robotics/sensors/sensor_link_contact_force.h>
 #include <superdex_robotics/sensors/sensor_link_vertex_force.h>

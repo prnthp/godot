@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ResourceImporterSuperdexScene" inherits="ResourceImporter" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Imports scenes with robots from SuperDex Studio.
+	</brief_description>
+	<description>
+		Imports [code].superdex_scene[/code] files as scenes with a [SuperdexPrefab3D] for the surroundings and a [SuperdexBot3D] for each robot.
+		Prefabs that such a scene can create while it runs aren't part of it. Their paths are in a [Dictionary] in the metadata [code]spawnable_prefabs[/code] of the root node:
+		[codeblock]
+		var paths = $Lab.get_meta("spawnable_prefabs")
+		add_child(load(paths["cube"]).instantiate())
+		[/codeblock]
+		[b]Note:[/b] Only controllers of the types that [SuperdexBotController] lists are imported. Robots whose controllers have other types use the drive of [SuperdexBot3D] instead.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="all_robots" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], all robots are imported. Otherwise, only the first one is imported where the scene lets you choose between several robots.
+		</member>
+		<member name="apply_scene_settings" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], the settings of the scene, such as its gravity, are used for the whole physics space. See [member SuperdexPrefab3D.apply_scene_settings].
+		</member>
+	</members>
+</class>

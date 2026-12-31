@@ -41,6 +41,12 @@
 #include "tests/test_macros.h"
 #include "tests/test_utils.h"
 
+#ifdef TOOLS_ENABLED
+#include "../editor/resource_importer_superdex_scene.h"
+
+#include "modules/superdex_physics/nodes/superdex_prefab_3d.h"
+#endif
+
 #include "modules/superdex_physics/tests/superdex_test_world.h"
 
 namespace TestSuperdexRobotics {
@@ -388,5 +394,74 @@ TEST_CASE("[SuperdexRobotics][SceneTree] Robot nodes match the robot") {
 	CHECK(node->get_target_position("elbow") == doctest::Approx(0.7));
 	memdelete(node);
 }
+
+#ifdef TOOLS_ENABLED
+TEST_CASE("[SuperdexRobotics][SceneTree] Scenes from SuperDex Studio") {
+	const TestFiles files("superdex_robot_scenes");
+	(void)files.add(".superdex_root", "");
+	(void)files.add("arm.superdex_bot", ARM);
+	const String surroundings = R"({ "scene": { "gravity": %s }, "actors": { "rigid": [{ "name": "table", "isStatic": true, "translation": [0, 0, 1], "colliderType": "Plane", "shape": "plane.mochi.json" }] } })";
+	(void)files.add("plane.mochi.json", R"({ "triangle_mesh": { "coordinates": [-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], "connectivity": [0, 1, 2, 0, 2, 3] } })");
+	(void)files.add("pd.superdex_controller", R"({ "Kp": [1.0, 2.0], "Kd": [0.1, 0.2] })");
+	const String path = files.add("lab.superdex_scene", R"({
+		"scene": { "baseScene": "surroundings.mochi_scene", "spawnablePrefabs": [{ "name": "cube", "path": "cube.superdex_prefab" }] },
+		"bots": [
+			{ "name": "first", "path": "//arm.superdex_bot", "initialPose": [0.3, 0.1], "hasGravity": false,
+				"parentFromBot": { "translation": [1, 2, 3] },
+				"controllers": [
+					{ "type": "BASIC_JSC_PD", "name": "pd", "params": "pd.superdex_controller" },
+					{ "type": "SOMETHING_ELSE", "name": "unknown" }
+				] },
+			{ "name": "alternative", "path": "//arm.superdex_bot", "parentFromBot": { "translation": [5, 0, 0] } },
+			{ "name": "same_place", "path": "//arm.superdex_bot", "parentFromBot": { "translation": [1, 2, 3] } },
+			{ "name": "second", "path": "//arm.superdex_bot", "parentFromBot": { "translation": [-1, 0, 0] } }
+		],
+		"slots": [{ "name": "left", "controlledBots": ["first", "alternative"] }, { "name": "right", "controlledBots": ["second"] }]
+	})");
+
+	for (bool y_up : { false, true }) {
+		(void)files.add("surroundings.mochi_scene", surroundings.replace("%s", y_up ? "[0, -9.8, 0]" : "[0, 0, -9.8]"));
+		PackedStringArray used;
+		ERR_PRINT_OFF;
+		Node3D *scene = ResourceImporterSuperdexScene::load_scene(path, false, true, used);
+		ERR_PRINT_ON;
+		REQUIRE(scene != nullptr);
+		SceneTree::get_singleton()->get_root()->add_child(scene);
+		CHECK(scene->get_child_count() == 3);
+		const SuperdexPrefab3D *prefab = Object::cast_to<SuperdexPrefab3D>(scene->get_node_or_null(NodePath("Surroundings")));
+		const SuperdexBot3D *first = Object::cast_to<SuperdexBot3D>(scene->get_node_or_null(NodePath("first")));
+		const SuperdexBot3D *second = Object::cast_to<SuperdexBot3D>(scene->get_node_or_null(NodePath("second")));
+		REQUIRE((prefab != nullptr && first != nullptr && second != nullptr));
+
+		CHECK(first->get_link("base")->get_global_position().is_equal_approx(y_up ? Vector3(1, 2, 3) : Vector3(1, 3, -2)));
+		CHECK(second->get_link("base")->get_global_position().is_equal_approx(Vector3(-1, 0, 0)));
+		const Node3D *table = Object::cast_to<Node3D>(prefab->get_child(0));
+		REQUIRE(table != nullptr);
+		CHECK(table->get_global_position().is_equal_approx(y_up ? Vector3(0, 0, 1) : Vector3(0, 1, 0)));
+
+		CHECK(first->get_initial_pose().size() == 2);
+		CHECK_FALSE(first->is_gravity_enabled());
+		CHECK(second->is_gravity_enabled());
+		REQUIRE(first->get_controllers().size() == 1);
+		const Ref<SuperdexBotController> controller = first->get_controllers()[0];
+		CHECK(controller->get_controller_name() == "pd");
+		CHECK((double)((Array)controller->get_parameters()["Kp"])[1] == 2.0);
+		CHECK(((Dictionary)scene->get_meta("spawnable_prefabs")).has("cube"));
+		int controller_files = 0;
+		for (const String &file : used) {
+			controller_files += file.ends_with("pd.superdex_controller");
+		}
+		CHECK(controller_files == 1);
+		memdelete(scene);
+
+		ERR_PRINT_OFF;
+		scene = ResourceImporterSuperdexScene::load_scene(path, true, true, used);
+		ERR_PRINT_ON;
+		REQUIRE(scene != nullptr);
+		CHECK(scene->get_child_count() == 5);
+		memdelete(scene);
+	}
+}
+#endif // TOOLS_ENABLED
 
 } // namespace TestSuperdexRobotics

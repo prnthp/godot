@@ -21,6 +21,7 @@ def get_doc_classes():
     return [
         "ResourceImporterSuperdexBot",
         "ResourceImporterSuperdexController",
+        "ResourceImporterSuperdexScene",
         "SuperdexBot",
         "SuperdexBot3D",
         "SuperdexBotController",
