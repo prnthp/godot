@@ -1,0 +1,23 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/studio_scene.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/tasks/wuji_reorient/wuji_arm_reorient_fr3_wuji22_skinned_rigidtips.superdex_scene" id="3"]
+
+[node name="StudioScene" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Scenes from SuperDex Studio"
+description = "This whole scene was made in SuperDex Studio, with its robot, surroundings and settings. The importer also keeps the list of objects that belong to it, and the script spawns the cube from there."
+camera_target = Vector3(0.42, 0.33, 0.02)
+camera_distance = 0.75
+camera_yaw = 130.0
+camera_pitch = 28.0
+substeps = 4
+max_solver_iterations = 8
+
+[node name="Scene" parent="." instance=ExtResource("3")]
+
+[node name="CubeStart" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.46, 0.42, 0.03)

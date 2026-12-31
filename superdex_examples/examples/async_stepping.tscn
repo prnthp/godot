@@ -1,0 +1,97 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/async_stepping.gd" id="2"]
+[ext_resource type="Material" path="res://common/materials/dark.tres" id="3"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="4"]
+
+[sub_resource type="BoxShape3D" id="shape"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="BoxMesh" id="mesh"]
+size = Vector3(0.05, 0.05, 0.05)
+
+[sub_resource type="BoxShape3D" id="Left_shape"]
+size = Vector3(0.02, 0.12, 0.74)
+
+[sub_resource type="BoxMesh" id="Left_mesh"]
+size = Vector3(0.02, 0.12, 0.74)
+
+[sub_resource type="BoxShape3D" id="Right_shape"]
+size = Vector3(0.02, 0.12, 0.74)
+
+[sub_resource type="BoxMesh" id="Right_mesh"]
+size = Vector3(0.02, 0.12, 0.74)
+
+[sub_resource type="BoxShape3D" id="Back_shape"]
+size = Vector3(0.7, 0.12, 0.02)
+
+[sub_resource type="BoxMesh" id="Back_mesh"]
+size = Vector3(0.7, 0.12, 0.02)
+
+[sub_resource type="BoxShape3D" id="Front_shape"]
+size = Vector3(0.7, 0.12, 0.02)
+
+[sub_resource type="BoxMesh" id="Front_mesh"]
+size = Vector3(0.7, 0.12, 0.02)
+
+[sub_resource type="BoxMesh" id="spinner"]
+size = Vector3(0.2, 0.03, 0.2)
+
+[node name="AsyncStepping" type="Node3D"]
+script = ExtResource("2")
+shape = SubResource("shape")
+mesh = SubResource("mesh")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Async stepping"
+description = "Superdex simulates on its own thread. If a step takes too long, the objects move in slow motion, but the picture stays fluid: watch the turning square and the frame rate."
+camera_target = Vector3(0, 0.2, 0)
+camera_distance = 2.0
+camera_yaw = 30.0
+camera_pitch = 24.0
+
+[node name="Objects" type="Node3D" parent="."]
+
+[node name="Tray" type="StaticBody3D" parent="."]
+
+[node name="Left" type="CollisionShape3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 0.06, 0)
+shape = SubResource("Left_shape")
+
+[node name="LeftMesh" type="MeshInstance3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.36, 0.06, 0)
+mesh = SubResource("Left_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="Right" type="CollisionShape3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.06, 0)
+shape = SubResource("Right_shape")
+
+[node name="RightMesh" type="MeshInstance3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.36, 0.06, 0)
+mesh = SubResource("Right_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="Back" type="CollisionShape3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, -0.36)
+shape = SubResource("Back_shape")
+
+[node name="BackMesh" type="MeshInstance3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, -0.36)
+mesh = SubResource("Back_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="Front" type="CollisionShape3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.36)
+shape = SubResource("Front_shape")
+
+[node name="FrontMesh" type="MeshInstance3D" parent="Tray"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0.36)
+mesh = SubResource("Front_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="Spinner" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 0.12, 0.25)
+mesh = SubResource("spinner")
+surface_material_override/0 = ExtResource("4")

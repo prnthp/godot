@@ -1,0 +1,91 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/controllers.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot" id="3"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="4"]
+
+[sub_resource type="SuperdexBotController" id="hand"]
+controller_name = "hand"
+type = "BASIC_OSC_PD"
+init_arguments = {
+"baseLinkName": "fr3_link0",
+"eeLinkName": "fr3_link8"
+}
+parameters = {
+"Kp_p": 300.0,
+"Kd_p": 40.0,
+"Kp_r": 60.0,
+"Kd_r": 6.0,
+"bApplyMaxErrorMagnitudeNormalization": false
+}
+
+[sub_resource type="CylinderMesh" id="arrow_mesh"]
+top_radius = 0.02
+bottom_radius = 0.0
+height = 0.14
+
+[node name="Controllers" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Controllers"
+description = "The same force pushes all three robots. The first two hold the position of each joint, once stiffly and once softly. The third has a controller from Superdex that holds the hand like a spring, so it gives way without turning."
+camera_target = Vector3(0.1, 0.45, 0.45)
+camera_distance = 3.1
+camera_yaw = 58.0
+camera_pitch = 14.0
+
+[node name="StiffDrive" parent="." instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.75)
+gravity_enabled = false
+drive_frequency = 8.0
+
+[node name="Arrow" type="MeshInstance3D" parent="StiffDrive"]
+visible = false
+mesh = SubResource("arrow_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="Label3D" type="Label3D" parent="StiffDrive"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+billboard = 1
+pixel_size = 0.0012
+font_size = 48
+outline_size = 0
+text = "Stiff drive"
+
+[node name="SoftDrive" parent="." instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)
+gravity_enabled = false
+drive_frequency = 1.2
+
+[node name="Arrow" type="MeshInstance3D" parent="SoftDrive"]
+visible = false
+mesh = SubResource("arrow_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="Label3D" type="Label3D" parent="SoftDrive"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+billboard = 1
+pixel_size = 0.0012
+font_size = 48
+outline_size = 0
+text = "Soft drive"
+
+[node name="TaskSpace" parent="." instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -0.75)
+gravity_enabled = false
+controllers = Array[SuperdexBotController]([SubResource("hand")])
+
+[node name="Arrow" type="MeshInstance3D" parent="TaskSpace"]
+visible = false
+mesh = SubResource("arrow_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="Label3D" type="Label3D" parent="TaskSpace"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.95, 0)
+billboard = 1
+pixel_size = 0.0012
+font_size = 48
+outline_size = 0
+text = "Task space"

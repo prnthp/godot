@@ -1,0 +1,49 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/inverse_kinematics.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/bots/arm_hand_combos/fr3_v2_wuji2_beta1/right/fr3_v2_wuji2_beta1_right.superdex_bot" id="3"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="4"]
+
+[sub_resource type="SphereMesh" id="ball_mesh"]
+radius = 0.02
+height = 0.04
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.02
+
+[node name="InverseKinematics" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Inverse kinematics"
+description = "The index finger follows the ball. SuperdexBotIK3D finds the angles of all joints while the simulation keeps running, so the robot can still collide with things. Pull the ball to move it yourself."
+camera_target = Vector3(0.25, 0.4, 0)
+camera_distance = 1.7
+camera_yaw = 50.0
+camera_pitch = 14.0
+
+[node name="Robot" parent="." instance=ExtResource("3")]
+
+[node name="IK" type="SuperdexBotIK3D" parent="Robot"]
+
+[node name="FingerTip" type="SuperdexIKGoal3D" parent="Robot/IK"]
+transform = Transform3D(0.866664, 0.029271, 0.498033, -0.482927, 0.299742, 0.822761, -0.125198, -0.953571, 0.273912, 0.42, 0.42, 0)
+link = "link_15_index_finger_tip"
+rotation_stiffness = 0.2
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.47, 0.42, 0)
+collision_layer = 2
+collision_mask = 0
+mass = 0.1
+gravity_scale = 0.0
+linear_damp = 5.0
+angular_damp = 5.0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ball"]
+mesh = SubResource("ball_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ball"]
+shape = SubResource("ball")

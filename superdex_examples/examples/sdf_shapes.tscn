@@ -1,0 +1,263 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Shape3D" path="res://examples/models/ring_shape.res" id="2"]
+[ext_resource type="Shape3D" path="res://examples/models/bowl_shape.res" id="3"]
+[ext_resource type="Shape3D" path="res://examples/models/jack_shape.res" id="4"]
+[ext_resource type="ArrayMesh" path="res://examples/models/bowl_mesh.res" id="5"]
+[ext_resource type="ArrayMesh" path="res://examples/models/jack_mesh.res" id="6"]
+[ext_resource type="Material" path="res://common/materials/dark.tres" id="7"]
+[ext_resource type="Material" path="res://common/materials/metal.tres" id="8"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="9"]
+[ext_resource type="Material" path="res://common/materials/yellow.tres" id="10"]
+[ext_resource type="Material" path="res://common/materials/green.tres" id="11"]
+[ext_resource type="Material" path="res://common/materials/blue.tres" id="12"]
+[ext_resource type="Material" path="res://common/materials/white.tres" id="13"]
+
+[sub_resource type="TorusMesh" id="ring_mesh"]
+inner_radius = 0.036
+outer_radius = 0.05
+
+[sub_resource type="CapsuleShape3D" id="peg"]
+radius = 0.018
+height = 0.26
+
+[sub_resource type="CapsuleMesh" id="peg_mesh"]
+radius = 0.018
+height = 0.26
+
+[node name="SdfShapes" type="Node3D"]
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "SDF shapes"
+description = "SuperdexSDFShape3D lets moving bodies have any shape, with holes and hollows. The rings of the chain really go through each other, without joints. With Godot's other physics engines, only static bodies can have such shapes."
+camera_target = Vector3(-0.05, 0.22, 0)
+camera_distance = 1.35
+camera_yaw = 20.0
+camera_pitch = 20.0
+
+[node name="Chain" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.33, 0.52, 0)
+
+[node name="Ring1" type="StaticBody3D" parent="Chain"]
+transform = Transform3D(1, 0, 0, 0, 6.12323e-17, -1, 0, 1, 6.12323e-17, 0, -0, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring1"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring1"]
+shape = ExtResource("2")
+
+[node name="Ring2" type="RigidBody3D" parent="Chain"]
+transform = Transform3D(6.12323e-17, -1, 0, 1, 6.12323e-17, 0, 0, 0, 1, 0, -0.07, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring2"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring2"]
+shape = ExtResource("2")
+
+[node name="Ring3" type="RigidBody3D" parent="Chain"]
+transform = Transform3D(1, 0, 0, 0, 6.12323e-17, -1, 0, 1, 6.12323e-17, 0, -0.14, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring3"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring3"]
+shape = ExtResource("2")
+
+[node name="Ring4" type="RigidBody3D" parent="Chain"]
+transform = Transform3D(6.12323e-17, -1, 0, 1, 6.12323e-17, 0, 0, 0, 1, 0, -0.21, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring4"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring4"]
+shape = ExtResource("2")
+
+[node name="Ring5" type="RigidBody3D" parent="Chain"]
+transform = Transform3D(1, 0, 0, 0, 6.12323e-17, -1, 0, 1, 6.12323e-17, 0, -0.28, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring5"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring5"]
+shape = ExtResource("2")
+
+[node name="Ring6" type="RigidBody3D" parent="Chain"]
+transform = Transform3D(6.12323e-17, -1, 0, 1, 6.12323e-17, 0, 0, 0, 1, 0, -0.35, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring6"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring6"]
+shape = ExtResource("2")
+
+[node name="Ring7" type="RigidBody3D" parent="Chain"]
+transform = Transform3D(1, 0, 0, 0, 6.12323e-17, -1, 0, 1, 6.12323e-17, 0, -0.42, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Chain/Ring7"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Chain/Ring7"]
+shape = ExtResource("2")
+
+[node name="Peg" type="Node3D" parent="."]
+
+[node name="Pole" type="StaticBody3D" parent="Peg"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.12, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Peg/Pole"]
+mesh = SubResource("peg_mesh")
+material_override = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Peg/Pole"]
+shape = SubResource("peg")
+
+[node name="Ring1" type="RigidBody3D" parent="Peg"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, -0.139173, 0, 0.139173, 0.990268, 0.008, 0.3, -0.006)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Peg/Ring1"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("9")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Peg/Ring1"]
+shape = ExtResource("2")
+
+[node name="Ring2" type="RigidBody3D" parent="Peg"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, -0.008, 0.355, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Peg/Ring2"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("10")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Peg/Ring2"]
+shape = ExtResource("2")
+
+[node name="Ring3" type="RigidBody3D" parent="Peg"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, -0.139173, 0, 0.139173, 0.990268, 0.008, 0.41, 0.006)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Peg/Ring3"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("11")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Peg/Ring3"]
+shape = ExtResource("2")
+
+[node name="Ring4" type="RigidBody3D" parent="Peg"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, 0.139173, 0, -0.139173, 0.990268, -0.008, 0.465, -0.006)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Peg/Ring4"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("12")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Peg/Ring4"]
+shape = ExtResource("2")
+
+[node name="Ring5" type="RigidBody3D" parent="Peg"]
+transform = Transform3D(1, 0, 0, 0, 0.990268, -0.139173, 0, 0.139173, 0.990268, 0.008, 0.52, 0)
+mass = 0.05
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Peg/Ring5"]
+mesh = SubResource("ring_mesh")
+material_override = ExtResource("13")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Peg/Ring5"]
+shape = ExtResource("2")
+
+[node name="Bowls" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.33, 0, 0)
+
+[node name="Bowl1" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(1, -0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+mass = 0.4
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Bowl1"]
+mesh = ExtResource("5")
+material_override = ExtResource("13")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Bowl1"]
+shape = ExtResource("3")
+
+[node name="Bowl2" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(0.997564, -0.0697565, 0, 0.0697565, 0.997564, 0, 0, 0, 1, 0.004, 0.22, 0)
+mass = 0.4
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Bowl2"]
+mesh = ExtResource("5")
+material_override = ExtResource("12")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Bowl2"]
+shape = ExtResource("3")
+
+[node name="Bowl3" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(0.990268, -0.139173, 0, 0.139173, 0.990268, 0, 0, 0, 1, 0.008, 0.34, 0)
+mass = 0.4
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Bowl3"]
+mesh = ExtResource("5")
+material_override = ExtResource("13")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Bowl3"]
+shape = ExtResource("3")
+
+[node name="Jack1" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0.02, 0.5, 0)
+mass = 0.015
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Jack1"]
+mesh = ExtResource("6")
+material_override = ExtResource("9")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Jack1"]
+shape = ExtResource("4")
+
+[node name="Jack2" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(0.798636, 0, 0.601815, 0, 1, 0, -0.601815, 0, 0.798636, -0.0147479, 0.7, 0.0135093)
+mass = 0.015
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Jack2"]
+mesh = ExtResource("6")
+material_override = ExtResource("10")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Jack2"]
+shape = ExtResource("4")
+
+[node name="Jack3" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(0.275637, 0, 0.961262, 0, 1, 0, -0.961262, 0, 0.275637, 0.00174998, 0.9, -0.0199233)
+mass = 0.015
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Jack3"]
+mesh = ExtResource("6")
+material_override = ExtResource("11")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Jack3"]
+shape = ExtResource("4")
+
+[node name="Jack4" type="RigidBody3D" parent="Bowls"]
+transform = Transform3D(-0.358368, 0, 0.93358, 0, 1, 0, -0.93358, 0, -0.358368, 0.012167, 1.1, 0.0158734)
+mass = 0.015
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Bowls/Jack4"]
+mesh = ExtResource("6")
+material_override = ExtResource("9")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Bowls/Jack4"]
+shape = ExtResource("4")

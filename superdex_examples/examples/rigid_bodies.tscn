@@ -1,0 +1,530 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Material" path="res://common/materials/blue.tres" id="2"]
+[ext_resource type="Material" path="res://common/materials/white.tres" id="3"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="4"]
+[ext_resource type="Material" path="res://common/materials/yellow.tres" id="5"]
+[ext_resource type="Material" path="res://common/materials/dark.tres" id="6"]
+[ext_resource type="Material" path="res://common/materials/metal.tres" id="7"]
+[ext_resource type="Material" path="res://common/materials/green.tres" id="8"]
+
+[sub_resource type="BoxShape3D" id="box"]
+size = Vector3(0.12, 0.12, 0.12)
+
+[sub_resource type="BoxMesh" id="box_mesh"]
+size = Vector3(0.12, 0.12, 0.12)
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.09
+
+[sub_resource type="SphereMesh" id="ball_mesh"]
+radius = 0.09
+height = 0.18
+
+[sub_resource type="CapsuleShape3D" id="rod"]
+radius = 0.008
+height = 0.13
+
+[sub_resource type="CapsuleMesh" id="rod_mesh"]
+radius = 0.008
+height = 0.13
+
+[sub_resource type="PhysicsMaterial" id="slippery"]
+friction = 0.3
+
+[sub_resource type="BoxMesh" id="beam_mesh"]
+size = Vector3(0.05, 0.05, 1)
+
+[sub_resource type="CylinderShape3D" id="pole"]
+radius = 0.03
+height = 0.2
+
+[sub_resource type="CylinderMesh" id="pole_mesh"]
+top_radius = 0.03
+bottom_radius = 0.03
+height = 0.2
+
+[sub_resource type="BoxShape3D" id="arm"]
+size = Vector3(0.6, 0.08, 0.02)
+
+[sub_resource type="BoxMesh" id="arm_mesh"]
+size = Vector3(0.6, 0.08, 0.02)
+
+[sub_resource type="SphereShape3D" id="small_ball"]
+radius = 0.04
+
+[sub_resource type="SphereMesh" id="small_ball_mesh"]
+radius = 0.04
+height = 0.08
+
+[sub_resource type="CylinderMesh" id="plate_mesh"]
+top_radius = 0.16
+bottom_radius = 0.16
+height = 0.03
+
+[sub_resource type="CylinderShape3D" id="plate"]
+radius = 0.16
+height = 0.03
+
+[node name="RigidBodies" type="Node3D"]
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Rigid bodies and joints"
+description = "Superdex replaces the 3D physics engine, so Godot's own bodies, shapes and joints work as usual. Nothing in this scene is specific to Superdex."
+camera_target = Vector3(0.12, 0.45, 0.1)
+camera_distance = 2.9
+camera_yaw = 28.0
+camera_pitch = 16.0
+
+[node name="Boxes" type="Node3D" parent="."]
+
+[node name="Box1" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.25, 0.06, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box1"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box1"]
+shape = SubResource("box")
+
+[node name="Box2" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.125, 0.06, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box2"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box2"]
+shape = SubResource("box")
+
+[node name="Box3" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box3"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box3"]
+shape = SubResource("box")
+
+[node name="Box4" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.125, 0.06, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box4"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box4"]
+shape = SubResource("box")
+
+[node name="Box5" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.25, 0.06, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box5"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box5"]
+shape = SubResource("box")
+
+[node name="Box6" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.1875, 0.18, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box6"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box6"]
+shape = SubResource("box")
+
+[node name="Box7" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0625, 0.18, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box7"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box7"]
+shape = SubResource("box")
+
+[node name="Box8" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0625, 0.18, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box8"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box8"]
+shape = SubResource("box")
+
+[node name="Box9" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.1875, 0.18, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box9"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box9"]
+shape = SubResource("box")
+
+[node name="Box10" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.125, 0.3, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box10"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box10"]
+shape = SubResource("box")
+
+[node name="Box11" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.3, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box11"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box11"]
+shape = SubResource("box")
+
+[node name="Box12" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.125, 0.3, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box12"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box12"]
+shape = SubResource("box")
+
+[node name="Box13" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0625, 0.42, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box13"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box13"]
+shape = SubResource("box")
+
+[node name="Box14" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0625, 0.42, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box14"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box14"]
+shape = SubResource("box")
+
+[node name="Box15" type="RigidBody3D" parent="Boxes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.54, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Boxes/Box15"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Boxes/Box15"]
+shape = SubResource("box")
+
+[node name="WreckingBall" type="Node3D" parent="."]
+
+[node name="Beam" type="StaticBody3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Beam"]
+mesh = SubResource("beam_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="Rod1" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(-0.258819, 0.965926, 0, -0.965926, -0.258819, 0, 0, 0, 1, 0.0627852, 1.13318, 0)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Rod1"]
+mesh = SubResource("rod_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Rod1"]
+shape = SubResource("rod")
+
+[node name="Pin1" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.15, 0)
+node_a = NodePath("../Beam")
+node_b = NodePath("../Rod1")
+
+[node name="Rod2" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(-0.258819, 0.965926, 0, -0.965926, -0.258819, 0, 0, 0, 1, 0.188356, 1.09953, 0)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Rod2"]
+mesh = SubResource("rod_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Rod2"]
+shape = SubResource("rod")
+
+[node name="Pin2" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12557, 1.11635, 0)
+node_a = NodePath("../Rod1")
+node_b = NodePath("../Rod2")
+
+[node name="Rod3" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(-0.258819, 0.965926, 0, -0.965926, -0.258819, 0, 0, 0, 1, 0.313926, 1.06588, 0)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Rod3"]
+mesh = SubResource("rod_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Rod3"]
+shape = SubResource("rod")
+
+[node name="Pin3" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.251141, 1.08271, 0)
+node_a = NodePath("../Rod2")
+node_b = NodePath("../Rod3")
+
+[node name="Rod4" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(-0.258819, 0.965926, 0, -0.965926, -0.258819, 0, 0, 0, 1, 0.439496, 1.03224, 0)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Rod4"]
+mesh = SubResource("rod_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Rod4"]
+shape = SubResource("rod")
+
+[node name="Pin4" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.376711, 1.04906, 0)
+node_a = NodePath("../Rod3")
+node_b = NodePath("../Rod4")
+
+[node name="Rod5" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(-0.258819, 0.965926, 0, -0.965926, -0.258819, 0, 0, 0, 1, 0.565067, 0.998591, 0)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Rod5"]
+mesh = SubResource("rod_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Rod5"]
+shape = SubResource("rod")
+
+[node name="Pin5" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.502281, 1.01541, 0)
+node_a = NodePath("../Rod4")
+node_b = NodePath("../Rod5")
+
+[node name="Rod6" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(-0.258819, 0.965926, 0, -0.965926, -0.258819, 0, 0, 0, 1, 0.690637, 0.964944, 0)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Rod6"]
+mesh = SubResource("rod_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Rod6"]
+shape = SubResource("rod")
+
+[node name="Pin6" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.627852, 0.981768, 0)
+node_a = NodePath("../Rod5")
+node_b = NodePath("../Rod6")
+
+[node name="Ball" type="RigidBody3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.840355, 0.924827, 0)
+mass = 5.0
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="WreckingBall/Ball"]
+mesh = SubResource("ball_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="WreckingBall/Ball"]
+shape = SubResource("ball")
+
+[node name="Pin7" type="PinJoint3D" parent="WreckingBall"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.753422, 0.948121, 0)
+node_a = NodePath("../Rod6")
+node_b = NodePath("../Ball")
+
+[node name="Turnstile" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.55, 0, 0.65)
+
+[node name="Pole" type="StaticBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.1, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Pole"]
+mesh = SubResource("pole_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="Arms" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.08, 0)
+mass = 1.0
+
+[node name="Mesh1" type="MeshInstance3D" parent="Turnstile/Arms"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0, 0)
+mesh = SubResource("arm_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="Shape1" type="CollisionShape3D" parent="Turnstile/Arms"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0, 0)
+shape = SubResource("arm")
+
+[node name="Mesh2" type="MeshInstance3D" parent="Turnstile/Arms"]
+transform = Transform3D(6.12323e-17, 0, 1, 0, 1, 0, -1, 0, 6.12323e-17, 0, 0, 0)
+mesh = SubResource("arm_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="Shape2" type="CollisionShape3D" parent="Turnstile/Arms"]
+transform = Transform3D(6.12323e-17, 0, 1, 0, 1, 0, -1, 0, 6.12323e-17, 0, 0, 0)
+shape = SubResource("arm")
+
+[node name="Motor" type="HingeJoint3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 6.12323e-17, 1, 0, -1, 6.12323e-17, 0, 0.08, 0)
+node_a = NodePath("../Pole")
+node_b = NodePath("../Arms")
+motor/enable = true
+motor/target_velocity = 1.5
+motor/max_impulse = 5.0
+
+[node name="Ball1" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.187939, 0.04, 0.068404)
+mass = 0.1
+physics_material_override = SubResource("slippery")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Ball1"]
+mesh = SubResource("small_ball_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Turnstile/Ball1"]
+shape = SubResource("small_ball")
+
+[node name="Ball2" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.0347296, 0.04, 0.196962)
+mass = 0.1
+physics_material_override = SubResource("slippery")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Ball2"]
+mesh = SubResource("small_ball_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Turnstile/Ball2"]
+shape = SubResource("small_ball")
+
+[node name="Ball3" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.153209, 0.04, 0.128558)
+mass = 0.1
+physics_material_override = SubResource("slippery")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Ball3"]
+mesh = SubResource("small_ball_mesh")
+surface_material_override/0 = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Turnstile/Ball3"]
+shape = SubResource("small_ball")
+
+[node name="Ball4" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.187939, 0.04, -0.068404)
+mass = 0.1
+physics_material_override = SubResource("slippery")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Ball4"]
+mesh = SubResource("small_ball_mesh")
+surface_material_override/0 = ExtResource("2")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Turnstile/Ball4"]
+shape = SubResource("small_ball")
+
+[node name="Ball5" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.0347296, 0.04, -0.196962)
+mass = 0.1
+physics_material_override = SubResource("slippery")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Ball5"]
+mesh = SubResource("small_ball_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Turnstile/Ball5"]
+shape = SubResource("small_ball")
+
+[node name="Ball6" type="RigidBody3D" parent="Turnstile"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.153209, 0.04, -0.128558)
+mass = 0.1
+physics_material_override = SubResource("slippery")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Turnstile/Ball6"]
+mesh = SubResource("small_ball_mesh")
+surface_material_override/0 = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Turnstile/Ball6"]
+shape = SubResource("small_ball")
+
+[node name="Spring" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.65, 0, 0.65)
+
+[node name="Base" type="StaticBody3D" parent="Spring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Spring/Base"]
+mesh = SubResource("plate_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="Platform" type="RigidBody3D" parent="Spring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0)
+mass = 0.5
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Spring/Platform"]
+mesh = SubResource("plate_mesh")
+surface_material_override/0 = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Spring/Platform"]
+shape = SubResource("plate")
+
+[node name="Generic6DOFJoint3D" type="Generic6DOFJoint3D" parent="Spring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0)
+node_a = NodePath("../Base")
+node_b = NodePath("../Platform")
+linear_limit_y/enabled = false
+linear_spring_y/enabled = true
+linear_spring_y/stiffness = 250.0
+linear_spring_y/damping = 1.0
+
+[node name="Load1" type="RigidBody3D" parent="Spring"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, -0, 0, 1, 0, 0.6, 0)
+mass = 0.8
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Spring/Load1"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Spring/Load1"]
+shape = SubResource("box")
+
+[node name="Load2" type="RigidBody3D" parent="Spring"]
+transform = Transform3D(0.866025, 0, 0.5, 0, 1, 0, -0.5, 0, 0.866025, 0.02, 0.75, 0)
+mass = 0.8
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Spring/Load2"]
+mesh = SubResource("box_mesh")
+surface_material_override/0 = ExtResource("3")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Spring/Load2"]
+shape = SubResource("box")

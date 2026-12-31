@@ -1,0 +1,99 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/deformables.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/tshirt/tshirt.superdex_prefab" id="3"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/rubber_duck/rubber_duck.superdex_prefab" id="4"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/plastic_bag/plastic_bag_with_spheres.superdex_prefab" id="5"]
+[ext_resource type="Material" path="res://common/materials/yellow.tres" id="6"]
+[ext_resource type="Material" path="res://common/materials/blue.tres" id="7"]
+
+[sub_resource type="StandardMaterial3D" id="cloth_material"]
+cull_mode = 2
+albedo_color = Color(0.7, 0.08, 0.06, 1)
+roughness = 0.85
+
+[sub_resource type="PlaneMesh" id="cloth"]
+size = Vector2(0.5, 0.5)
+subdivide_width = 23
+subdivide_depth = 23
+orientation = 1
+material = SubResource("cloth_material")
+
+[sub_resource type="Curve3D" id="cable_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -0.3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0.3, 0, 0),
+"tilts": PackedFloat32Array(0, 0, 0)
+}
+point_count = 3
+
+[sub_resource type="CylinderShape3D" id="post"]
+radius = 0.02
+height = 0.34
+
+[sub_resource type="CylinderMesh" id="post_mesh"]
+top_radius = 0.02
+bottom_radius = 0.02
+height = 0.34
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.05
+
+[sub_resource type="SphereMesh" id="ball_mesh"]
+radius = 0.05
+height = 0.1
+
+[node name="Deformables" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Cloth, cables and soft objects"
+description = "Shells, rods and soft bodies collide with everything else in both directions. They can be nodes in the scene like the hammock and the cable, or come from SuperDex Studio like the shirt, the bag and the ducks. Pull them with the mouse."
+camera_target = Vector3(0.0, 0.42, 0)
+camera_distance = 2.1
+camera_yaw = 18.0
+camera_pitch = 14.0
+
+[node name="Hammock" type="SuperdexShell3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.42, -0.1)
+mesh = SubResource("cloth")
+density = 0.2
+stretch_stiffness = 200.0
+self_collision = true
+initial_pins = PackedInt32Array(0, 24, 600, 624)
+
+[node name="Shirt" parent="." instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.05, 0.1, -0.35)
+
+[node name="Duck1" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.939693, 0, -0.34202, 0, 1, 0, 0.34202, 0, 0.939693, 0.12, 0.06, 0.35)
+
+[node name="Duck2" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.939693, 0, 0.34202, 0, 1, 0, -0.34202, 0, 0.939693, 0.2, 0.18, 0.35)
+
+[node name="Duck3" parent="." instance=ExtResource("4")]
+transform = Transform3D(0.5, 0, 0.866025, 0, 1, 0, -0.866025, 0, 0.5, 0.16, 0.3, 0.35)
+
+[node name="Bag" parent="." instance=ExtResource("5")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.72, 0.09, 0.1)
+
+[node name="Cable" type="SuperdexRod3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.22, 0.32, 0.4)
+curve = SubResource("cable_curve")
+radius = 0.008
+segment_length = 0.02
+bend_stiffness = 0.0002
+stretch_stiffness = 100.0
+material = ExtResource("6")
+initial_pins = PackedInt32Array(0, 30)
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.6, 0.75, -0.08)
+mass = 0.3
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ball"]
+mesh = SubResource("ball_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ball"]
+shape = SubResource("ball")

@@ -1,0 +1,100 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/pick_and_place.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/workbench/workbench.superdex_prefab" id="3"]
+[ext_resource type="PackedScene" path="res://assets/bots/arm_hand_combos/fr3_v2_2f_85/fr3_v2_2f_85.superdex_bot" id="4"]
+[ext_resource type="Material" path="res://common/materials/blue.tres" id="5"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="6"]
+[ext_resource type="Material" path="res://common/materials/yellow.tres" id="7"]
+[ext_resource type="Material" path="res://common/materials/green.tres" id="8"]
+
+[sub_resource type="PhysicsMaterial" id="grip"]
+friction = 0.8
+
+[sub_resource type="BoxShape3D" id="cube"]
+size = Vector3(0.045, 0.045, 0.045)
+
+[sub_resource type="BoxMesh" id="cube_mesh"]
+size = Vector3(0.045, 0.045, 0.045)
+
+[node name="PickAndPlace" type="Node3D" node_paths=PackedStringArray("tower")]
+script = ExtResource("2")
+tower = NodePath("Tower")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Pick and place"
+description = "The gripper picks up cubes and stacks them. They are only held by friction between the fingers and the cubes. A script moves a goal in straight lines, and inverse kinematics moves the arm."
+camera_target = Vector3(0, 1.12, -0.12)
+camera_distance = 1.45
+camera_yaw = 58.0
+camera_pitch = 20.0
+substeps = 4
+max_solver_iterations = 8
+
+[node name="Workbench" parent="." instance=ExtResource("3")]
+
+[node name="Robot" parent="." instance=ExtResource("4")]
+transform = Transform3D(6.12323e-17, 0, -1, 0, 1, 0, 1, 0, 6.12323e-17, 0, 0.9, -0.55)
+gravity_enabled = false
+drive_frequency = 10.0
+
+[node name="IK" type="SuperdexBotIK3D" parent="Robot"]
+
+[node name="Gripper" type="SuperdexIKGoal3D" parent="Robot/IK"]
+transform = Transform3D(0, -1, 0, 0, 0, -1, 1, 0, 0, 0.4, 0.3, 0)
+link = "fr3_link8"
+offset = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0.14)
+
+[node name="Cubes" type="Node3D" parent="."]
+
+[node name="Cube1" type="RigidBody3D" parent="Cubes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, 0.9225, -0.12)
+mass = 0.06
+physics_material_override = SubResource("grip")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cubes/Cube1"]
+mesh = SubResource("cube_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cubes/Cube1"]
+shape = SubResource("cube")
+
+[node name="Cube2" type="RigidBody3D" parent="Cubes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.16, 0.9225, 0)
+mass = 0.06
+physics_material_override = SubResource("grip")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cubes/Cube2"]
+mesh = SubResource("cube_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cubes/Cube2"]
+shape = SubResource("cube")
+
+[node name="Cube3" type="RigidBody3D" parent="Cubes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0.9225, -0.12)
+mass = 0.06
+physics_material_override = SubResource("grip")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cubes/Cube3"]
+mesh = SubResource("cube_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cubes/Cube3"]
+shape = SubResource("cube")
+
+[node name="Cube4" type="RigidBody3D" parent="Cubes"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.08, 0.9225, 0)
+mass = 0.06
+physics_material_override = SubResource("grip")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Cubes/Cube4"]
+mesh = SubResource("cube_mesh")
+surface_material_override/0 = ExtResource("8")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Cubes/Cube4"]
+shape = SubResource("cube")
+
+[node name="Tower" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.9, -0.05)

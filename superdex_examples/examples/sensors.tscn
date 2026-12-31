@@ -1,0 +1,67 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/sensors.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/bots/hands/wuji_hand2_2/right/wuji_hand2_2_right.superdex_bot" id="3"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/rubber_duck/rubber_duck.superdex_prefab" id="4"]
+
+[sub_resource type="SuperdexBotSensor" id="sensor0"]
+sensor_name = "force"
+link = "link_04_thumb_middle"
+
+[sub_resource type="SuperdexBotSensor" id="sensor1"]
+sensor_name = "force"
+link = "link_05_thumb_distal"
+
+[sub_resource type="SuperdexBotSensor" id="sensor2"]
+sensor_name = "force"
+link = "link_13_index_finger_middle"
+
+[sub_resource type="SuperdexBotSensor" id="sensor3"]
+sensor_name = "force"
+link = "link_14_index_finger_distal"
+
+[sub_resource type="SuperdexBotSensor" id="sensor4"]
+sensor_name = "force"
+link = "link_23_middle_finger_middle"
+
+[sub_resource type="SuperdexBotSensor" id="sensor5"]
+sensor_name = "force"
+link = "link_24_middle_finger_distal"
+
+[sub_resource type="SuperdexBotSensor" id="sensor6"]
+sensor_name = "force"
+link = "link_33_ring_finger_middle"
+
+[sub_resource type="SuperdexBotSensor" id="sensor7"]
+sensor_name = "force"
+link = "link_34_ring_finger_distal"
+
+[sub_resource type="SuperdexBotSensor" id="sensor8"]
+sensor_name = "force"
+link = "link_43_pinky_middle"
+
+[sub_resource type="SuperdexBotSensor" id="sensor9"]
+sensor_name = "force"
+link = "link_44_pinky_distal"
+
+[node name="Sensors" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Sensors"
+description = "Sensors measure the contact force on each finger. Superdex has other types as well, such as joint encoders, torques and tactile images. They can be part of a robot file or added in the scene."
+camera_target = Vector3(-0.05, 0.16, 0.0)
+camera_distance = 0.55
+camera_yaw = 35.0
+camera_pitch = 34.0
+substeps = 4
+max_solver_iterations = 8
+
+[node name="Hand" parent="." instance=ExtResource("3")]
+transform = Transform3D(1, 0, 0, 0, 0, -1, 0, 1, 0, 0, 0.15, 0.1)
+base_mode = 1
+sensors = Array[SuperdexBotSensor]([SubResource("sensor0"), SubResource("sensor1"), SubResource("sensor2"), SubResource("sensor3"), SubResource("sensor4"), SubResource("sensor5"), SubResource("sensor6"), SubResource("sensor7"), SubResource("sensor8"), SubResource("sensor9")])
+
+[node name="Duck" parent="." instance=ExtResource("4")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.012, 0.23, -0.02)

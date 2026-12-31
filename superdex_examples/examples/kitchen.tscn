@@ -1,0 +1,18 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/kitchen.gd" id="2"]
+[ext_resource type="PackedScene" path="res://assets/prefabs/kitchen/kitchen.mochi_prefab" id="3"]
+
+[node name="Kitchen" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Prefabs from SuperDex Studio"
+description = "This kitchen is a prefab file made in SuperDex Studio. Godot imports it with its models, collision shapes, joints, springs and materials. Pull open the doors, turn the faucet, press the soap pump or unscrew the jar."
+camera_target = Vector3(0, 1.1, 0.25)
+camera_distance = 3.3
+camera_yaw = 62.0
+camera_pitch = 8.0
+
+[node name="Kitchen" parent="." instance=ExtResource("3")]

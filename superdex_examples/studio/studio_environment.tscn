@@ -1,0 +1,68 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://studio/studio_environment.gd" id="1_script"]
+[ext_resource type="Environment" path="res://studio/studio_environment.tres" id="2_environment"]
+[ext_resource type="Shader" path="res://studio/ground_shadow.gdshader" id="3_shadow"]
+[ext_resource type="Shader" path="res://studio/ground_grid.gdshader" id="4_grid"]
+[ext_resource type="Shader" path="res://studio/vignette.gdshader" id="5_vignette"]
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_shadow"]
+render_priority = -2
+shader = ExtResource("3_shadow")
+shader_parameter/strength = 0.75
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_shadow"]
+material = SubResource("ShaderMaterial_shadow")
+size = Vector2(20, 20)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_grid"]
+render_priority = -1
+shader = ExtResource("4_grid")
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_grid"]
+material = SubResource("ShaderMaterial_grid")
+size = Vector2(12, 12)
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
+render_priority = 127
+shader = ExtResource("5_vignette")
+
+[sub_resource type="QuadMesh" id="QuadMesh_vignette"]
+material = SubResource("ShaderMaterial_vignette")
+size = Vector2(2, 2)
+
+[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_ground"]
+
+[node name="StudioEnvironment" type="Node3D"]
+script = ExtResource("1_script")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = ExtResource("2_environment")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+transform = Transform3D(-0.8, 0.424264, -0.424264, 0, 0.707107, 0.707107, 0.6, 0.565685, -0.565685, 0, 3, 0)
+light_color = Color(0.98, 0.92, 0.89, 1)
+light_energy = 0.829
+shadow_enabled = true
+shadow_bias = 0.02
+shadow_normal_bias = 1.0
+directional_shadow_blend_splits = true
+directional_shadow_max_distance = 6.0
+
+[node name="GroundShadow" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_shadow")
+
+[node name="GroundGrid" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+mesh = SubResource("PlaneMesh_grid")
+
+[node name="Vignette" type="MeshInstance3D" parent="."]
+cast_shadow = 0
+extra_cull_margin = 16384.0
+mesh = SubResource("QuadMesh_vignette")
+
+[node name="Ground" type="StaticBody3D" parent="."]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ground"]
+shape = SubResource("WorldBoundaryShape3D_ground")

@@ -1,0 +1,36 @@
+[gd_resource type="Environment" format=3]
+
+[ext_resource type="Texture2D" path="res://studio/studio_small_08_1k.hdr" id="1_sky"]
+[ext_resource type="CompressedTexture3D" path="res://studio/studio_filmic.exr" id="2_filmic"]
+
+[sub_resource type="PanoramaSkyMaterial" id="PanoramaSkyMaterial_studio"]
+panorama = ExtResource("1_sky")
+energy_multiplier = 0.78125
+
+[sub_resource type="Sky" id="Sky_studio"]
+sky_material = SubResource("PanoramaSkyMaterial_studio")
+
+[resource]
+background_mode = 1
+background_color = Color(0.2624, 0.2671, 0.3015, 1)
+sky = SubResource("Sky_studio")
+ambient_light_source = 3
+reflected_light_source = 2
+tonemap_mode = 1
+tonemap_white = 8.0
+ssao_enabled = true
+ssao_radius = 0.1
+ssao_intensity = 1.0
+ssao_power = 1.0
+glow_enabled = true
+glow_levels/2 = 0.3
+glow_levels/3 = 0.6
+glow_levels/4 = 1.0
+glow_levels/5 = 1.0
+glow_levels/6 = 0.6
+glow_intensity = 0.25
+glow_blend_mode = 0
+glow_hdr_threshold = 1.2
+glow_hdr_luminance_cap = 3.0
+adjustment_enabled = true
+adjustment_color_correction = ExtResource("2_filmic")
