@@ -46,6 +46,8 @@ PackedByteArray save(const mochi::ModelData &p_model);
 mochi::ModelData from_mesh(const SuperdexTriMesh &p_mesh);
 // The outside of the collision mesh, which can be made of triangles or tetrahedra.
 SuperdexTriMesh get_surface(const mochi::ModelData &p_model);
+// What's shown instead of the collision mesh, if the model has it.
+SuperdexTriMesh get_visual_surface(const mochi::ModelData &p_model);
 
 // The surface that the SDF describes, which is what other bodies collide with.
 SuperdexTriMesh get_sdf_surface(const mochi::ModelData &p_model);

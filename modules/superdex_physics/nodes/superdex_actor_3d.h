@@ -51,12 +51,12 @@ public:
 
 private:
 	String actor_path;
-	real_t actor_scale = 1.0;
 	SuperdexActorGroup::ActorState state;
 
 protected:
 	Ref<SuperdexActorGroup> group;
 	int index = -1;
+	real_t actor_scale = 1.0;
 
 	static void _bind_methods();
 

@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexDeformable3D" inherits="SuperdexActor3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Follows a soft, shell or rod actor that is simulated by Superdex.
+	</brief_description>
+	<description>
+		Deforms the meshes below this node so that they follow the actor, such as the model that comes with a prefab. A mesh has to look exactly like the undeformed actor for this, because each of its vertices has to be in the same place as one of the actor's. If there is no such mesh, the actor's own surface is shown.
+		What pins and forces act on are the points that Superdex simulates. They have a fixed order, but aren't the vertices of the mesh. Everything about them is in global coordinates.
+		[b]Note:[/b] Raycasts, areas and [CharacterBody3D]s don't detect deformable actors. Rigid bodies and other Superdex actors collide with them.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="apply_point_force">
+			<return type="void" />
+			<param index="0" name="point" type="int" />
+			<param index="1" name="force" type="Vector3" />
+			<description>
+				Applies a force in newtons to a point during the next physics tick. This doesn't work for soft actors, see [method SuperdexActor3D.apply_central_force] instead.
+			</description>
+		</method>
+		<method name="apply_point_impulse">
+			<return type="void" />
+			<param index="0" name="point" type="int" />
+			<param index="1" name="impulse" type="Vector3" />
+			<description>
+				Applies an impulse to a point, which changes its velocity at once. This doesn't work for soft actors, see [method SuperdexActor3D.apply_central_impulse] instead.
+			</description>
+		</method>
+		<method name="find_closest_point" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="position" type="Vector3" />
+			<description>
+				Returns the index of the point that is closest to a global position, or [code]-1[/code] if there are none yet.
+			</description>
+		</method>
+		<method name="get_point_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of points, or [code]0[/code] if the actor isn't simulated yet.
+			</description>
+		</method>
+		<method name="get_point_position" qualifiers="const">
+			<return type="Vector3" />
+			<param index="0" name="point" type="int" />
+			<description>
+				Returns the global position of a point after the last physics step.
+			</description>
+		</method>
+		<method name="get_point_positions" qualifiers="const">
+			<return type="PackedVector3Array" />
+			<description>
+				Returns the global positions of all points after the last physics step.
+			</description>
+		</method>
+		<method name="is_point_pinned" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="point" type="int" />
+			<description>
+				Returns [code]true[/code] if a point was pinned with [method pin_point] or [method move_pinned_point].
+			</description>
+		</method>
+		<method name="move_pinned_point">
+			<return type="void" />
+			<param index="0" name="point" type="int" />
+			<param index="1" name="position" type="Vector3" />
+			<description>
+				Pins a point if it isn't pinned yet, and moves it to a global position within the next physics tick. Call this in every physics tick to attach the point to something that moves.
+			</description>
+		</method>
+		<method name="pin_point">
+			<return type="void" />
+			<param index="0" name="point" type="int" />
+			<description>
+				Holds a point where it is now. Parts of soft actors that belong to an articulation can't be pinned.
+			</description>
+		</method>
+		<method name="unpin_all_points">
+			<return type="void" />
+			<description>
+				Releases all points that were pinned with this node. Constraints from a prefab stay.
+			</description>
+		</method>
+		<method name="unpin_point">
+			<return type="void" />
+			<param index="0" name="point" type="int" />
+			<description>
+				Releases a point that was pinned.
+			</description>
+		</method>
+	</methods>
+</class>

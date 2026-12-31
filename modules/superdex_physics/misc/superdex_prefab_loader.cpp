@@ -174,7 +174,12 @@ struct ActorCollector {
 			add(actor, SuperdexActorGroup::ACTOR_SHELL, "shell", p_prefix, p_file, p_transform, p_scale);
 		}
 		for (const mochi::prefab::SoftSkinnedActorPrefab &actor : p_prefab.actors.softSkinned) {
+			const uint32_t skeleton = actors.size();
 			add_articulated(actor.skeletonParams, p_prefix, p_file, p_transform, p_scale);
+			const SuperdexPrefabLoader::ActorInfo info = actors[skeleton];
+			for (const mochi::prefab::NestedSoftActorPrefab &soft : actor.softParams) {
+				add(soft, SuperdexActorGroup::ACTOR_SOFT, "soft", info.path, p_file, info.transform, info.scale);
+			}
 		}
 	}
 };

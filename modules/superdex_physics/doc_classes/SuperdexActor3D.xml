@@ -14,14 +14,14 @@
 			<return type="void" />
 			<param index="0" name="force" type="Vector3" />
 			<description>
-				Applies a force in newtons to the center of mass during the next physics tick.
+				Applies a force in newtons to the center of mass during the next physics tick. For deformable actors, it's spread over all of the actor. This doesn't work on articulations and their links.
 			</description>
 		</method>
 		<method name="apply_central_impulse">
 			<return type="void" />
 			<param index="0" name="impulse" type="Vector3" />
 			<description>
-				Applies an impulse to the center of mass, which changes the velocity at once.
+				Applies an impulse to the center of mass, which changes the velocity at once. For deformable actors, it's spread over all of the actor. This doesn't work on articulations and their links.
 			</description>
 		</method>
 		<method name="apply_force">
@@ -29,7 +29,7 @@
 			<param index="0" name="force" type="Vector3" />
 			<param index="1" name="position" type="Vector3" default="Vector3(0, 0, 0)" />
 			<description>
-				Applies a force in newtons during the next physics tick. The [param position] is the offset from the origin of the actor in global directions. This and the other methods that apply something only work on rigid actors, not on links.
+				Applies a force in newtons during the next physics tick. The [param position] is the offset from the origin of the actor in global directions. This only works on rigid actors, not on links.
 			</description>
 		</method>
 		<method name="apply_impulse">
@@ -69,7 +69,7 @@
 		<method name="get_mass" qualifiers="const">
 			<return type="float" />
 			<description>
-				Returns the mass in kilograms, or [code]0[/code] if the actor is static or deformable.
+				Returns the mass in kilograms, or [code]0[/code] if the actor is static, an articulation, or a soft part of one.
 			</description>
 		</method>
 		<method name="get_type" qualifiers="const">

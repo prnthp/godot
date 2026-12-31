@@ -83,7 +83,12 @@ void SuperdexActor3D::set_angular_velocity(const Vector3 &p_velocity) {
 
 #define APPLY(m_method, ...) \
 	ERR_FAIL_COND_MSG(!is_active(), "The actor doesn't exist yet. Wait until it's active."); \
-	ERR_FAIL_COND_MSG(get_type() != TYPE_RIGID, "Forces and impulses only work on rigid actors. Use joint forces for articulations."); \
+	ERR_FAIL_COND_MSG(get_type() != TYPE_RIGID, "This only works on rigid actors. Use joint forces for articulations, and central forces or points for deformable actors."); \
+	group->m_method(index, __VA_ARGS__);
+
+#define APPLY_CENTRAL(m_method, ...) \
+	ERR_FAIL_COND_MSG(!is_active(), "The actor doesn't exist yet. Wait until it's active."); \
+	ERR_FAIL_COND_MSG(get_type() == TYPE_ARTICULATED || get_type() == TYPE_LINK, "Forces and impulses don't work on articulations. Use joint forces instead."); \
 	group->m_method(index, __VA_ARGS__);
 
 void SuperdexActor3D::apply_force(const Vector3 &p_force, const Vector3 &p_position) {
@@ -91,7 +96,7 @@ void SuperdexActor3D::apply_force(const Vector3 &p_force, const Vector3 &p_posit
 }
 
 void SuperdexActor3D::apply_central_force(const Vector3 &p_force) {
-	APPLY(apply_central_force, p_force);
+	APPLY_CENTRAL(apply_central_force, p_force);
 }
 
 void SuperdexActor3D::apply_torque(const Vector3 &p_torque) {
@@ -103,7 +108,7 @@ void SuperdexActor3D::apply_impulse(const Vector3 &p_impulse, const Vector3 &p_p
 }
 
 void SuperdexActor3D::apply_central_impulse(const Vector3 &p_impulse) {
-	APPLY(apply_central_impulse, p_impulse);
+	APPLY_CENTRAL(apply_central_impulse, p_impulse);
 }
 
 void SuperdexActor3D::apply_torque_impulse(const Vector3 &p_impulse) {

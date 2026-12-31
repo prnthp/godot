@@ -37,6 +37,7 @@
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
 #include "core/os/os.h"
+#include "core/os/thread.h"
 #include "core/templates/hash_map.h"
 #include "core/templates/safe_refcount.h"
 #include "core/templates/sort_array.h"
@@ -55,14 +56,18 @@ bool SuperdexModelUtils::load(const PackedByteArray &p_data, mochi::ModelData &r
 PackedByteArray SuperdexModelUtils::save(const mochi::ModelData &p_model) {
 	// Superdex can only write this format to a file.
 	Error file_error;
-	Ref<FileAccess> file = FileAccess::create_temp(FileAccess::WRITE_READ, "superdex_model", "h5", false, &file_error);
+	// Models get imported on several threads, which could otherwise end up with the same name.
+	const String name = "superdex_model_" + itos(Thread::get_caller_id());
+	Ref<FileAccess> file = FileAccess::create_temp(FileAccess::WRITE_READ, name, "h5", false, &file_error);
 	ERR_FAIL_COND_V_MSG(file_error != OK, PackedByteArray(), "Failed to create a temporary file for a Superdex model.");
 	const String path = file->get_path_absolute();
 
 	mochi::Error error;
 	mochi::model_utils::SaveToFile(p_model, path.utf8().get_data(), mochi::FileFormat::H5, error);
 	ERR_FAIL_COND_V_MSG(!error.IsOK(), PackedByteArray(), vformat("Failed to write Superdex model: %s", error.GetDescription()));
-	return FileAccess::get_file_as_bytes(path);
+	const PackedByteArray bytes = FileAccess::get_file_as_bytes(path);
+	ERR_FAIL_COND_V_MSG(bytes.is_empty(), PackedByteArray(), "Failed to read the temporary file of a Superdex model.");
+	return bytes;
 }
 
 mochi::ModelData SuperdexModelUtils::from_mesh(const SuperdexTriMesh &p_mesh) {
@@ -80,6 +85,21 @@ mochi::ModelData SuperdexModelUtils::from_mesh(const SuperdexTriMesh &p_mesh) {
 		model.mesh->connectivity.push_back(index);
 	}
 	return model;
+}
+
+SuperdexTriMesh SuperdexModelUtils::get_visual_surface(const mochi::ModelData &p_model) {
+	SuperdexTriMesh surface;
+	if (!p_model.visualMesh.has_value() || p_model.visualMesh->nodesPerElement != 3) {
+		return surface;
+	}
+	const mochi::MeshData &mesh = *p_model.visualMesh;
+	for (size_t i = 0; i + 2 < mesh.coordinates.size(); i += 3) {
+		surface.vertices.push_back(Vector3(mesh.coordinates[i], mesh.coordinates[i + 1], mesh.coordinates[i + 2]));
+	}
+	for (int index : mesh.connectivity) {
+		surface.indices.push_back(index);
+	}
+	return surface;
 }
 
 SuperdexTriMesh SuperdexModelUtils::get_surface(const mochi::ModelData &p_model) {

@@ -34,6 +34,7 @@
 #include "../misc/superdex_prefab_loader.h"
 #include "../superdex_physics_server_3d.h"
 #include "superdex_articulation_3d.h"
+#include "superdex_deformable_3d.h"
 
 #include "core/config/engine.h"
 #include "core/io/resource_loader.h"
@@ -70,12 +71,13 @@ void SuperdexPrefab3D::set_collision_layer(uint32_t p_layer) {
 
 /* Nodes */
 
-static Ref<Mesh> create_collision_mesh(const PackedByteArray &p_model) {
+static Ref<Mesh> create_collision_mesh(const PackedByteArray &p_model, bool p_is_deformable) {
 	mochi::ModelData model;
 	if (p_model.is_empty() || !SuperdexModelUtils::load(p_model, model)) {
 		return Ref<Mesh>();
 	}
-	const SuperdexTriMesh surface = SuperdexModelUtils::get_surface(model);
+	// Only deformable actors have both.
+	const SuperdexTriMesh surface = p_is_deformable && model.visualMesh.has_value() ? SuperdexModelUtils::get_visual_surface(model) : SuperdexModelUtils::get_surface(model);
 	if (surface.indices.is_empty()) {
 		return Ref<Mesh>();
 	}
@@ -131,6 +133,8 @@ void SuperdexPrefab3D::create_actor_nodes(Node *p_owner) {
 		SuperdexActor3D *node = nullptr;
 		if (actor.type == SuperdexActorGroup::ACTOR_ARTICULATED) {
 			node = memnew(SuperdexArticulation3D);
+		} else if (actor.type == SuperdexActorGroup::ACTOR_SOFT || actor.type == SuperdexActorGroup::ACTOR_SHELL || actor.type == SuperdexActorGroup::ACTOR_ROD) {
+			node = memnew(SuperdexDeformable3D);
 		} else {
 			node = memnew(SuperdexActor3D);
 		}
@@ -156,7 +160,7 @@ void SuperdexPrefab3D::create_actor_nodes(Node *p_owner) {
 		}
 		if (!actor.shape.is_empty()) {
 			if (!collision_meshes.has(actor.shape)) {
-				collision_meshes[actor.shape] = create_collision_mesh(prefab->get_model_data(actor.shape));
+				collision_meshes[actor.shape] = create_collision_mesh(prefab->get_model_data(actor.shape), Object::cast_to<SuperdexDeformable3D>(node) != nullptr);
 			}
 			if (collision_meshes[actor.shape].is_valid()) {
 				MeshInstance3D *model = memnew(MeshInstance3D);
