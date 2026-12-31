@@ -75,7 +75,9 @@ class SuperdexSpace3D {
 	real_t linear_damp = 0.0;
 	real_t angular_damp = 0.0;
 	bool gravity_changed = true;
-	int integration_method = 0;
+	// Not set yet.
+	int integration_method = -1;
+	int max_solver_iterations = -1;
 
 	HashMap<RID, SuperdexBody3D *> bodies;
 	HashSet<SuperdexBody3D *> changed_bodies;

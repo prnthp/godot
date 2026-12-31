@@ -2869,6 +2869,9 @@
 		<member name="physics/superdex_physics_3d/simulation/integration_method" type="int" setter="" getter="" default="0">
 			The numerical method that Superdex uses to advance the simulation. Backward Euler is the most stable, but it slows down fast rotation noticeably: something that spins freely at 10 radians per second loses half its speed in one second. The other methods lose less, and so do more [member physics/superdex_physics_3d/simulation/substeps].
 		</member>
+		<member name="physics/superdex_physics_3d/simulation/max_solver_iterations" type="int" setter="" getter="" default="4">
+			The maximum number of iterations that Superdex uses to solve each step. It stops earlier if the result is accurate enough. If there are too few, bodies in chains of joints and in large piles move more slowly than they should, for example a heavy ball that hangs from light rods. More iterations fix this, at the cost of performance.
+		</member>
 		<member name="physics/superdex_physics_3d/simulation/substeps" type="int" setter="" getter="" default="1">
 			The number of simulation steps per physics tick. More steps make contacts stiffer and more accurate, at the cost of performance. Small or fast objects such as the parts of a gripper may need them.
 		</member>

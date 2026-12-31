@@ -39,6 +39,7 @@ void SuperdexProjectSettings::register_settings() {
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "physics/superdex_physics_3d/simulation/substeps", PROPERTY_HINT_RANGE, "1,32,or_greater"), 1);
 	// The order must match `mochi::IntegrationMethod`.
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "physics/superdex_physics_3d/simulation/integration_method", PROPERTY_HINT_ENUM, "Backward Euler,BDF2,BDF3,DIRK22"), 0);
+	GLOBAL_DEF(PropertyInfo(Variant::INT, "physics/superdex_physics_3d/simulation/max_solver_iterations", PROPERTY_HINT_RANGE, "1,50,or_greater"), 4);
 	GLOBAL_DEF(PropertyInfo(Variant::INT, "physics/superdex_physics_3d/joints/world_node", PROPERTY_HINT_ENUM, "Node A,Node B"), JOINT_WORLD_NODE_A);
 
 	read_settings();
@@ -52,5 +53,6 @@ void SuperdexProjectSettings::read_settings() {
 	async_stepping = !recording && (bool)GLOBAL_GET("physics/superdex_physics_3d/simulation/async_stepping");
 	integration_method = CLAMP((int)GLOBAL_GET("physics/superdex_physics_3d/simulation/integration_method"), 0, 3);
 	joint_world_node = GLOBAL_GET("physics/superdex_physics_3d/joints/world_node");
+	max_solver_iterations = MAX(1, (int)GLOBAL_GET("physics/superdex_physics_3d/simulation/max_solver_iterations"));
 	substeps = MAX(1, (int)GLOBAL_GET("physics/superdex_physics_3d/simulation/substeps"));
 }

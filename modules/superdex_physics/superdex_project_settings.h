@@ -39,6 +39,8 @@ public:
 	inline static int substeps = 1;
 	// One of `mochi::IntegrationMethod`.
 	inline static int integration_method = 0;
+	// Steps usually end earlier because they have converged.
+	inline static int max_solver_iterations = 4;
 
 	enum JointWorldNode {
 		JOINT_WORLD_NODE_A,

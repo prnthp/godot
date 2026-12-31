@@ -284,6 +284,49 @@ TEST_CASE("[SuperdexPhysics] Integration method") {
 	CHECK(spins[1] > spins[0]);
 }
 
+TEST_CASE("[SuperdexPhysics] Maximum solver iterations") {
+	// A heavy ball at the end of a chain of light rods falls from the side.
+	const int old_iterations = SuperdexProjectSettings::max_solver_iterations;
+	// The default method slows down rotation by itself.
+	const int old_method = SuperdexProjectSettings::integration_method;
+	SuperdexProjectSettings::integration_method = 1;
+	real_t speeds[2];
+	for (int i = 0; i < 2; i++) {
+		SuperdexProjectSettings::max_solver_iterations = i == 0 ? 4 : 20;
+		World world;
+		PhysicsServer3D *server = world.server;
+		const RID rod_shape = world.add_sphere(0.05);
+		RID previous;
+		for (int j = 0; j < 7; j++) {
+			const bool is_ball = j == 6;
+			const Vector3 position(0.065 + 0.13 * j, 2, 0);
+			const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, rod_shape, position);
+			server->body_set_param(body, PS3DE::BODY_PARAM_MASS, is_ball ? 5.0 : 0.1);
+			server->body_set_collision_layer(body, 0);
+			server->body_set_collision_mask(body, 0);
+			const RID joint = server->joint_create();
+			world.rids.push_back(joint);
+			const Vector3 pivot(0.13 * j, 2, 0);
+			if (previous.is_valid()) {
+				server->joint_make_pin(joint, previous, Vector3(0.065, 0, 0), body, Vector3(-0.065, 0, 0));
+			} else {
+				server->joint_make_pin(joint, body, Vector3(-0.065, 0, 0), RID(), pivot);
+			}
+			previous = body;
+		}
+		speeds[i] = 0.0;
+		for (int j = 0; j < 40; j++) {
+			world.step(1);
+			speeds[i] = MAX(speeds[i], world.get_velocity(previous).length());
+		}
+	}
+	SuperdexProjectSettings::max_solver_iterations = old_iterations;
+	SuperdexProjectSettings::integration_method = old_method;
+	MESSAGE("Highest speed: ", speeds[0], " with 4 iterations, ", speeds[1], " with 20");
+	CHECK(speeds[1] > speeds[0]);
+	CHECK(speeds[1] == doctest::Approx(Math::sqrt(2.0 * 9.8 * 0.845)).epsilon(0.05));
+}
+
 TEST_CASE("[SuperdexPhysics] Collision layers and exceptions") {
 	World world;
 	PhysicsServer3D *server = world.server;

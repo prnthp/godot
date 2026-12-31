@@ -40,6 +40,8 @@
 #include "core/os/os.h"
 #include "servers/physics_3d/physics_server_3d.h"
 
+static constexpr int MAX_LINEAR_SOLVER_ITERATIONS = 1000;
+
 SuperdexSpace3D::~SuperdexSpace3D() {
 	if (stepping) {
 		step_finished.wait();
@@ -276,14 +278,18 @@ void SuperdexSpace3D::step(double p_step) {
 			p_scene->SetGravity(gravity_vector);
 		});
 	}
-	if (integration_method != SuperdexProjectSettings::integration_method) {
+	if (integration_method != SuperdexProjectSettings::integration_method || max_solver_iterations != SuperdexProjectSettings::max_solver_iterations) {
 		integration_method = SuperdexProjectSettings::integration_method;
-		step_data.callbacks.push_back([method = (mochi::IntegrationMethod)integration_method](mochi::Scene *p_scene) {
+		max_solver_iterations = SuperdexProjectSettings::max_solver_iterations;
+		step_data.callbacks.push_back([method = (mochi::IntegrationMethod)integration_method, iterations = max_solver_iterations](mochi::Scene *p_scene) {
 			mochi::Error error;
 			mochi::SolverParams params = p_scene->GetSolverParams();
 			params.integrationMethod = method;
+			params.nonLinearSolver.maxIter = iterations;
+			// The limit that Superdex picks by itself is too low for chains of light and heavy bodies.
+			params.linearSolver.maxIter = MAX_LINEAR_SOLVER_ITERATIONS;
 			p_scene->SetSolverParams(params, error);
-			ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Failed to set the Superdex integration method: %s", error.GetDescription()));
+			ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Failed to change the settings of the Superdex solver: %s", error.GetDescription()));
 		});
 	}
 
