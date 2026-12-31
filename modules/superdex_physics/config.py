@@ -39,6 +39,7 @@ def get_doc_classes():
         "ResourceImporterSuperdexModel",
         "ResourceImporterSuperdexPrefab",
         "SuperdexActor3D",
+        "SuperdexActorGroup3D",
         "SuperdexArticulation3D",
         "SuperdexDeformable3D",
         "SuperdexDeformableBody3D",

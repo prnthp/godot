@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexActorGroup3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Base class for nodes that simulate several Superdex actors.
+	</brief_description>
+	<description>
+		Creates Superdex actors when the game starts. The [SuperdexActor3D] nodes below this node follow them. More nodes can be added to those, for example to attach a camera to a link.
+		The actors start relative to this node. Moving this node or the actor nodes afterwards doesn't move the actors, see [method reset] and [method SuperdexActor3D.teleport]. The node can be scaled by the same amount along each axis.
+		[b]Note:[/b] This only works if Superdex is selected as the 3D physics engine, and nothing moves in the editor.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="create_actor_nodes">
+			<return type="void" />
+			<param index="0" name="owner" type="Node" default="null" />
+			<description>
+				Adds a [SuperdexActor3D] for every actor, with its model if it can be found. This happens automatically when the game starts if there are no actor nodes. If [param owner] is set, it becomes the owner of the new nodes, so that they are saved with its scene.
+			</description>
+		</method>
+		<method name="get_actor" qualifiers="const">
+			<return type="SuperdexActor3D" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Returns the node that follows an actor, or [code]null[/code] if there is none. The path consists of the names of nested prefabs, the actor and the link, separated by slashes, like [member SuperdexActor3D.actor_path].
+			</description>
+		</method>
+		<method name="is_active" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the actors were created and their state is known. This takes at least one physics tick after the node was added to the scene tree.
+			</description>
+		</method>
+		<method name="reset">
+			<return type="void" />
+			<description>
+				Creates all actors again where they start, relative to the current transform of this node.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="collision_layer" type="int" setter="set_collision_layer" getter="get_collision_layer" default="1">
+			The physics layers in which raycasts, areas and characters find the actors. Whether actors touch other physics bodies doesn't depend on this, but on the contact filter that they were created with.
+		</member>
+	</members>
+</class>

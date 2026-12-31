@@ -31,48 +31,28 @@
 #pragma once
 
 #include "../resources/superdex_prefab.h"
-#include "superdex_actor_3d.h"
+#include "superdex_actor_group_3d.h"
 
-// Creates the actors of a prefab in the physics space it's in, at its own transform.
-class SuperdexPrefab3D : public Node3D {
-	GDCLASS(SuperdexPrefab3D, Node3D);
+class SuperdexPrefab3D : public SuperdexActorGroup3D {
+	GDCLASS(SuperdexPrefab3D, SuperdexActorGroup3D);
 
 	Ref<SuperdexPrefab> prefab;
 	bool apply_scene_settings = false;
-	uint32_t collision_layer = 1;
-
-	Ref<SuperdexActorGroup> group;
-	RID space;
-	// In the order of the actors in the group. Null if there's no node for it.
-	LocalVector<ObjectID> actor_nodes;
-	bool created = false;
-
-	SuperdexActorGroup::Builder _get_builder() const;
-	void _find_actor_nodes(Node *p_node, HashMap<String, SuperdexActor3D *> &r_nodes) const;
-	void _create();
-	void _destroy();
-	void _update_actors();
 
 protected:
 	static void _bind_methods();
-	void _notification(int p_what);
+
+	virtual bool has_source() const override { return prefab.is_valid() && !prefab->is_empty(); }
+	virtual bool get_layout(LocalVector<SuperdexActorLayout> &r_actors) const override;
+	virtual PackedByteArray get_model_data(const String &p_path) const override { return prefab->get_model_data(p_path); }
+	virtual String get_root_path() const override { return prefab->get_root_path(); }
+	virtual SuperdexActorGroup::Builder make_builder(const Transform3D &p_transform, real_t p_scale) const override;
 
 public:
 	void set_prefab(const Ref<SuperdexPrefab> &p_prefab);
 	Ref<SuperdexPrefab> get_prefab() const { return prefab; }
 	void set_apply_scene_settings(bool p_enabled) { apply_scene_settings = p_enabled; }
 	bool is_applying_scene_settings() const { return apply_scene_settings; }
-
-	void set_collision_layer(uint32_t p_layer);
-	uint32_t get_collision_layer() const { return collision_layer; }
-
-	// Adds a node for every actor. Models are loaded from the root folder if it's in the project.
-	void create_actor_nodes(Node *p_owner = nullptr);
-	SuperdexActor3D *get_actor(const String &p_path) const;
-
-	bool is_active() const;
-	// Moves all actors back to where they started, relative to the current transform of this node.
-	void reset();
 
 	virtual PackedStringArray get_configuration_warnings() const override;
 };

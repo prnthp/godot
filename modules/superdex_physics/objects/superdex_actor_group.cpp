@@ -371,8 +371,12 @@ void SuperdexActorGroup::destroy(mochi::Scene *p_scene) {
 	for (mochi::Constraint *constraint : result.constraints) {
 		p_scene->DestroyConstraint(constraint);
 	}
-	for (mochi::Actor *actor : result.actors) {
-		p_scene->DestroyActor(actor);
+	if (result.extension) {
+		result.extension->destroy(p_scene);
+	} else {
+		for (mochi::Actor *actor : result.actors) {
+			p_scene->DestroyActor(actor);
+		}
 	}
 	result = BuildResult();
 	actors.clear();
@@ -513,7 +517,7 @@ void SuperdexActorGroup::_apply_deformable_forces(int p_actor, const Force &p_fo
 	CHECK_SUPERDEX(error, vformat("apply forces to '%s'", new_infos[p_actor].name));
 }
 
-void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {
+void SuperdexActorGroup::_apply_changes(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {
 	if (p_index > 0) {
 		_forget_new_points();
 	} else {
@@ -631,8 +635,19 @@ void SuperdexActorGroup::_read_state(uint32_t p_index) {
 	CHECK_SUPERDEX(error, vformat("read the state of '%s'", info.name));
 }
 
+void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {
+	_apply_changes(p_scene, p_step, p_index, p_count);
+	if (result.extension) {
+		// After the forces from above, which would replace its own.
+		result.extension->pre_substep(p_scene, p_step);
+	}
+}
+
 void SuperdexActorGroup::post_step(mochi::Scene *p_scene, double p_duration) {
 	_forget_new_points();
+	if (result.extension) {
+		result.extension->post_step(p_scene, p_duration);
+	}
 	for (uint32_t i = 0; i < actors.size(); i++) {
 		_read_state(i);
 	}

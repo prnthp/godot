@@ -91,6 +91,7 @@ void initialize_superdex_physics_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(SuperdexShell3D);
 		GDREGISTER_CLASS(SuperdexRod3D);
 		GDREGISTER_CLASS(SuperdexSoft3D);
+		GDREGISTER_ABSTRACT_CLASS(SuperdexActorGroup3D);
 		GDREGISTER_CLASS(SuperdexPrefab3D);
 	}
 #ifdef TOOLS_ENABLED

@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Builds the native Superdex library with CMake and stages it for the superdex_physics module.
+"""Builds the native Superdex libraries with CMake and stages them for the superdex_physics and
+superdex_robotics modules.
 
     python3 modules/superdex_physics/build_superdex.py [--superdex-dir DIR] [--precision single|double]
 
@@ -35,7 +36,12 @@ GODOT_ROOT = Path(__file__).resolve().parents[2]
 DEPS_DIR = GODOT_ROOT / "bin" / "build_deps"
 
 MOCHI = "superdex_physics/libraries/mochi"
-INCLUDE_TREES = [f"{MOCHI}/mochi_core/include", f"{MOCHI}/mochi_physics/include", "superdex_physics/include"]
+INCLUDE_TREES = [
+    f"{MOCHI}/mochi_core/include",
+    f"{MOCHI}/mochi_physics/include",
+    "superdex_physics/include",
+    "superdex_robotics/include",
+]
 
 
 def fail(message: str) -> None:
@@ -94,7 +100,8 @@ def build(superdex_dir: Path, build_dir: Path, double: bool, jobs: int) -> None:
         "MOCHI_BUILD_TESTS": "OFF",
         "MOCHI_USE_PYBIND": "OFF",
         "MOCHI_USE_TRACY": "OFF",
-        "SUPERDEX_BUILD_ROBOTICS": "OFF",
+        "SUPERDEX_BUILD_ROBOTICS": "ON",
+        # Only for controllers of real robots, and it needs Boost.
         "SUPERDEX_BUILD_CONTROL": "OFF",
         "SUPERDEX_BUILD_RECORDER": "OFF",
     }
@@ -102,7 +109,7 @@ def build(superdex_dir: Path, build_dir: Path, double: bool, jobs: int) -> None:
         [cmake, "-S", superdex_dir, "-B", build_dir, "-G", "Ninja"]
         + [f"-D{name}={value}" for name, value in options.items()]
     )
-    run([cmake, "--build", build_dir, "--parallel", jobs, "--target", "mochi_physics", "marl"])
+    run([cmake, "--build", build_dir, "--parallel", jobs, "--target", "mochi_physics", "marl", "superdex_robotics"])
 
 
 def stage(superdex_dir: Path, build_dir: Path, stage_dir: Path, info: dict) -> None:
@@ -114,7 +121,7 @@ def stage(superdex_dir: Path, build_dir: Path, stage_dir: Path, info: dict) -> N
     # Libraries refer to each other by install name, so stage them under that name.
     lib_dir = stage_dir / "lib"
     lib_dir.mkdir(parents=True)
-    for name in ("libmochi_physics.dylib", "libmarl.dylib"):
+    for name in ("libmochi_physics.dylib", "libmarl.dylib", "libsuperdex_robotics.dylib"):
         found = [path for path in build_dir.rglob(name) if path.is_file()]
         if len(found) != 1:
             fail(f"expected one {name} under {build_dir}, found {len(found)}.")
@@ -123,7 +130,7 @@ def stage(superdex_dir: Path, build_dir: Path, stage_dir: Path, info: dict) -> N
         ).stdout.splitlines()[-1]
         staged = lib_dir / os.path.basename(install_name)
         shutil.copy2(found[0].resolve(), staged)
-        info["libraries"].append(staged.name)
+        info["robotics_libraries" if name == "libsuperdex_robotics.dylib" else "libraries"].append(staged.name)
 
     shutil.copy2(superdex_dir / "LICENSE", stage_dir / "LICENSE")
     # Written last: its presence means that staging completed.
@@ -131,7 +138,7 @@ def stage(superdex_dir: Path, build_dir: Path, stage_dir: Path, info: dict) -> N
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build and stage Superdex for the superdex_physics module.")
+    parser = argparse.ArgumentParser(description="Build and stage Superdex for the Superdex modules.")
     parser.add_argument(
         "--superdex-dir",
         type=Path,
@@ -151,7 +158,14 @@ def main() -> None:
     build_dir = DEPS_DIR / "superdex_build" / args.precision
     stage_dir = DEPS_DIR / "superdex" / args.precision
     build(superdex_dir, build_dir, args.precision == "double", args.jobs)
-    info = {"commit": commit, "platform": "macos", "arch": "arm64", "precision": args.precision, "libraries": []}
+    info = {
+        "commit": commit,
+        "platform": "macos",
+        "arch": "arm64",
+        "precision": args.precision,
+        "libraries": [],
+        "robotics_libraries": [],
+    }
     stage(superdex_dir, build_dir, stage_dir, info)
     print(f"Staged Superdex {commit[:9]} ({args.precision} precision) in {stage_dir}")
 

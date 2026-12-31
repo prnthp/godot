@@ -32,7 +32,7 @@
 
 // Only include this from .cpp files, see `superdex_context.h`.
 
-#include "../objects/superdex_actor_group.h"
+#include "../objects/superdex_actor_layout.h"
 #include "superdex_shape_owner.h"
 
 #include <mochi_physics/mochi_physics.h>
@@ -58,20 +58,7 @@ protected:
 	virtual void release_shapes() override;
 
 public:
-	struct ActorInfo {
-		SuperdexActorGroup::ActorType type;
-		// Unique, starting with the names of nested prefabs.
-		String path;
-		// Within the prefab, with SuperDex Studio's axes.
-		Transform3D transform;
-		// The scale of everything that belongs to this actor.
-		real_t scale = 1.0;
-		// Where the models are within the actor, before `scale`. Empty paths mean that there is none.
-		String shape;
-		Transform3D shape_transform;
-		String render_model;
-		Transform3D render_transform;
-	};
+	using ActorInfo = SuperdexActorLayout;
 
 	SuperdexPrefabLoader() = default;
 	SuperdexPrefabLoader(const Dictionary &p_prefabs, const Dictionary &p_models, const String &p_main_path) :
@@ -84,6 +71,8 @@ public:
 	bool load(const String &p_path, mochi::prefab::ScenePrefab &r_prefab, int p_depth = 0) const;
 	// In the same order as the actors of a `SuperdexActorGroup`.
 	bool get_actors(LocalVector<ActorInfo> &r_actors) const;
+	// An articulated actor and its links, at rest.
+	static void get_articulated_layout(const mochi::prefab::ArticulatedActorPrefab &p_actor, const String &p_file, LocalVector<ActorInfo> &r_actors);
 	// All files that a single prefab refers to.
 	static void get_references(const mochi::prefab::ScenePrefab &p_prefab, const String &p_path, HashSet<String> &r_prefabs, HashSet<String> &r_models, HashSet<String> &r_render_models);
 

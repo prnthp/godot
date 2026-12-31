@@ -194,6 +194,11 @@ bool SuperdexPrefabLoader::get_actors(LocalVector<ActorInfo> &r_actors) const {
 	return true;
 }
 
+void SuperdexPrefabLoader::get_articulated_layout(const mochi::prefab::ArticulatedActorPrefab &p_actor, const String &p_file, LocalVector<ActorInfo> &r_actors) {
+	ActorCollector collector{ r_actors, HashSet<String>() };
+	collector.add_articulated(p_actor, String(), p_file, Transform3D(), 1.0);
+}
+
 void SuperdexPrefabLoader::get_references(const ScenePrefab &p_prefab, const String &p_path, HashSet<String> &r_prefabs, HashSet<String> &r_models, HashSet<String> &r_render_models) {
 	const auto add = [&](HashSet<String> &r_set, const auto &p_file) {
 		if (!p_file.empty()) {

@@ -37,6 +37,7 @@
 #include "core/variant/variant.h"
 
 #include <functional>
+#include <memory>
 #include <vector>
 
 namespace mochi {
@@ -103,11 +104,22 @@ public:
 		PackedVector3Array points;
 	};
 
+	// What else happens on the simulation's thread, for actors that belong to something bigger.
+	struct Extension {
+		virtual void pre_substep(mochi::Scene *p_scene, double p_step) {}
+		// Before the state is read.
+		virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
+		// Has to destroy the actors as well.
+		virtual void destroy(mochi::Scene *p_scene) = 0;
+		virtual ~Extension() {}
+	};
+
 	struct BuildResult {
 		LocalVector<mochi::Actor *> actors;
 		LocalVector<mochi::Constraint *> constraints;
 		// Where the points of soft and shell actors start, by index, if that isn't their rest shape.
 		HashMap<int, PackedVector3Array> start_points;
+		std::shared_ptr<Extension> extension;
 	};
 	// Runs on the simulation's thread. Returns false if it failed.
 	using Builder = std::function<bool(mochi::Scene *, BuildResult &)>;
@@ -205,6 +217,7 @@ private:
 	void _add_pressure(int p_actor, real_t p_pressure, LocalVector<Vector3> &r_forces) const;
 	void _apply_pins(mochi::Scene *p_scene, int p_actor, Deformable &r_deformable, real_t p_fraction);
 	void _apply_deformable_forces(int p_actor, const Force &p_force, double p_step, bool p_with_impulses);
+	void _apply_changes(mochi::Scene *p_scene, double p_step, int p_index, int p_count);
 	void _create_query_bodies();
 	void _free_query_bodies();
 
