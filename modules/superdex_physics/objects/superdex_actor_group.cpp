@@ -64,6 +64,17 @@ static PackedFloat64Array to_doubles(const std::vector<mochi::real> &p_values) {
 	return doubles;
 }
 
+static std::vector<mochi::real> to_reals(const PackedVector3Array &p_vectors) {
+	std::vector<mochi::real> reals;
+	reals.reserve(p_vectors.size() * 3);
+	for (const Vector3 &vector : p_vectors) {
+		for (int i = 0; i < 3; i++) {
+			reals.push_back((mochi::real)vector[i]);
+		}
+	}
+	return reals;
+}
+
 static PackedVector3Array get_points(const mochi::Actor *p_actor, mochi::Error &r_error) {
 	if (p_actor->GetType() != mochi::ActorType::Rod) {
 		return to_vectors(p_actor->GetNodePositionsLocal(r_error));
@@ -232,14 +243,95 @@ void SuperdexActorGroup::_add_actor(mochi::Scene *p_scene, mochi::Actor *p_actor
 	}
 }
 
+PackedVector3Array SuperdexActorGroup::_get_points(int p_actor, mochi::Error &r_error) const {
+	const Deformable *deformable = deformables.getptr(p_actor);
+	return deformable != nullptr && !deformable->new_points.is_empty() ? deformable->new_points : get_points(actors[p_actor], r_error);
+}
+
+PackedVector3Array SuperdexActorGroup::_get_point_velocities(int p_actor, mochi::Error &r_error) const {
+	const Deformable *deformable = deformables.getptr(p_actor);
+	return deformable != nullptr && !deformable->new_velocities.is_empty() ? deformable->new_velocities : to_vectors(actors[p_actor]->GetNodeVelocitiesLocal(r_error));
+}
+
+void SuperdexActorGroup::_set_points(int p_actor, const PackedVector3Array &p_points, mochi::Error &r_error) {
+	const std::vector<mochi::real> values = to_reals(p_points);
+	actors[p_actor]->SetNodePositionsLocal(mochi::Span<const mochi::real>(values.data(), values.size()), r_error);
+	if (Deformable *deformable = deformables.getptr(p_actor)) {
+		deformable->new_points = p_points;
+	}
+}
+
+void SuperdexActorGroup::_set_point_velocities(int p_actor, const PackedVector3Array &p_velocities, mochi::Error &r_error) {
+	const std::vector<mochi::real> values = to_reals(p_velocities);
+	actors[p_actor]->SetNodeVelocitiesLocal(mochi::Span<const mochi::real>(values.data(), values.size()), r_error);
+	if (Deformable *deformable = deformables.getptr(p_actor)) {
+		deformable->new_velocities = p_velocities;
+	}
+}
+
+void SuperdexActorGroup::_forget_new_points() {
+	for (KeyValue<int, Deformable> &E : deformables) {
+		E.value.new_points.clear();
+		E.value.new_velocities.clear();
+	}
+}
+
+void SuperdexActorGroup::_rebuild(mochi::Scene *p_scene) {
+	struct Saved {
+		// Global, because Superdex moves the transform along with the points.
+		PackedVector3Array points;
+		PackedVector3Array velocities;
+		HashMap<int, Pin> pins;
+		real_t pressure = 0.0;
+	};
+	mochi::Error error;
+	HashMap<int, Saved> saved;
+	if (rebuild_keeps_state) {
+		for (const KeyValue<int, Deformable> &E : deformables) {
+			if (new_infos[E.key].type == ACTOR_ROD || actors[E.key]->IsNestedSoftActor()) {
+				continue;
+			}
+			Saved state;
+			const Transform3D transform = to_godot(actors[E.key]->GetRootTransform());
+			state.points = transform.xform(_get_points(E.key, error));
+			state.velocities = Transform3D(transform.basis).xform(_get_point_velocities(E.key, error));
+			state.pins = E.value.pins;
+			state.pressure = E.value.pressure;
+			saved.insert(E.key, state);
+		}
+	}
+	destroy(p_scene);
+	create(p_scene);
+	for (const KeyValue<int, Saved> &E : saved) {
+		Deformable *deformable = deformables.getptr(E.key);
+		if (deformable == nullptr || (int)deformable->weights.size() != E.value.points.size()) {
+			continue;
+		}
+		const Transform3D inverse = to_godot(actors[E.key]->GetRootTransform()).affine_inverse();
+		_set_points(E.key, inverse.xform(E.value.points), error);
+		_set_point_velocities(E.key, Transform3D(inverse.basis).xform(E.value.velocities), error);
+		deformable->pins = E.value.pins;
+		deformable->pins_changed = !deformable->pins.is_empty();
+		deformable->pressure = E.value.pressure;
+	}
+	CHECK_SUPERDEX(error, "replace actors");
+}
+
 void SuperdexActorGroup::create(mochi::Scene *p_scene) {
 	new_infos_ready = true;
+	actors_changed = true;
 	if (!step_builder(p_scene, result)) {
 		return;
 	}
-	for (mochi::Actor *actor : result.actors) {
-		_add_actor(p_scene, actor, false, String());
+	mochi::Error error;
+	for (uint32_t i = 0; i < result.actors.size(); i++) {
+		const int index = actors.size();
+		_add_actor(p_scene, result.actors[i], false, String());
+		if (const PackedVector3Array *points = result.start_points.getptr(i)) {
+			_set_points(index, *points, error);
+		}
 	}
+	CHECK_SUPERDEX(error, "set the shape of an actor");
 }
 
 void SuperdexActorGroup::destroy(mochi::Scene *p_scene) {
@@ -309,6 +401,38 @@ void SuperdexActorGroup::_apply_pins(mochi::Scene *p_scene, int p_actor, Deforma
 	CHECK_SUPERDEX(error, vformat("pin '%s'", new_infos[p_actor].name));
 }
 
+void SuperdexActorGroup::_add_pressure(int p_actor, real_t p_pressure, LocalVector<Vector3> &r_forces) const {
+	mochi::Error error;
+	const mochi::Actor *actor = actors[p_actor];
+	const PackedVector3Array points = _get_points(p_actor, error);
+	const mochi::MeshDataView mesh = actor->GetMesh();
+	if (points.is_empty() || !error.IsOK()) {
+		return;
+	}
+	const auto get_volume = [&](const PackedVector3Array &p_points) {
+		real_t volume = 0.0;
+		const Vector3 origin = p_points[0];
+		for (int i = 0; i + 2 < (int)mesh.connectivity.size(); i += 3) {
+			volume += (p_points[mesh.connectivity[i]] - origin).dot((p_points[mesh.connectivity[i + 1]] - origin).cross(p_points[mesh.connectivity[i + 2]] - origin)) / 6.0;
+		}
+		return volume;
+	};
+	// It would explode if it got squashed completely.
+	const real_t volume = MAX(get_volume(points), (real_t)0.05 * Math::abs(get_volume(to_vectors(mesh.coordinates))));
+	if (volume < (real_t)CMP_EPSILON2) {
+		return;
+	}
+	const Basis basis = to_godot(actor->GetRootTransform()).basis;
+	for (int i = 0; i + 2 < (int)mesh.connectivity.size(); i += 3) {
+		const int *nodes = &mesh.connectivity[i];
+		const Vector3 area = (points[nodes[1]] - points[nodes[0]]).cross(points[nodes[2]] - points[nodes[0]]) * 0.5;
+		const Vector3 force = basis.xform(area) * (p_pressure / volume / 3.0);
+		for (int j = 0; j < 3; j++) {
+			r_forces[nodes[j]] += force;
+		}
+	}
+}
+
 void SuperdexActorGroup::_apply_deformable_forces(int p_actor, const Force &p_force, double p_step, bool p_with_impulses) {
 	mochi::Error error;
 	mochi::Actor *actor = actors[p_actor];
@@ -318,18 +442,18 @@ void SuperdexActorGroup::_apply_deformable_forces(int p_actor, const Force &p_fo
 		// They don't support external forces, but the first thing that a step does with forces is the same as this.
 		const Vector3 change = to_godot(actor->GetRootTransform()).basis.xform_inv(force * (p_step / MAX(new_infos[p_actor].mass, (real_t)CMP_EPSILON2)));
 		if (change != Vector3()) {
-			const mochi::Span<const mochi::real> current = actor->GetNodeVelocitiesLocal(error);
-			std::vector<mochi::real> velocities(current.begin(), current.end());
-			for (size_t i = 0; i < velocities.size(); i++) {
-				velocities[i] += (mochi::real)change[i % 3];
+			PackedVector3Array velocities = _get_point_velocities(p_actor, error);
+			for (Vector3 &velocity : velocities) {
+				velocity += change;
 			}
-			actor->SetNodeVelocitiesLocal(mochi::Span<const mochi::real>(velocities.data(), velocities.size()), error);
+			_set_point_velocities(p_actor, velocities, error);
 		}
 		CHECK_SUPERDEX(error, vformat("apply forces to '%s'", new_infos[p_actor].name));
 		return;
 	}
 
-	const LocalVector<real_t> &weights = deformables[p_actor].weights;
+	const Deformable &deformable = deformables[p_actor];
+	const LocalVector<real_t> &weights = deformable.weights;
 	LocalVector<Vector3> forces;
 	for (const real_t weight : weights) {
 		forces.push_back(force * weight);
@@ -345,6 +469,9 @@ void SuperdexActorGroup::_apply_deformable_forces(int p_actor, const Force &p_fo
 				forces[point_impulse.first] += point_impulse.second / p_step;
 			}
 		}
+	}
+	if (deformable.pressure > 0.0) {
+		_add_pressure(p_actor, deformable.pressure, forces);
 	}
 	// Rods also have an angle at each point.
 	const int stride = new_infos[p_actor].type == ACTOR_ROD ? 4 : 3;
@@ -362,11 +489,12 @@ void SuperdexActorGroup::_apply_deformable_forces(int p_actor, const Force &p_fo
 }
 
 void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {
-	if (p_index == 0) {
+	if (p_index > 0) {
+		_forget_new_points();
+	} else {
 		if (rebuild) {
 			rebuild = false;
-			destroy(p_scene);
-			create(p_scene);
+			_rebuild(p_scene);
 		}
 		for (const Command &command : step_commands) {
 			command(p_scene, actors);
@@ -381,6 +509,13 @@ void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p
 			_apply_deformable_forces(E.key, E.value, p_step, p_index == 0);
 		}
 	}
+	// This depends on the shape, so it's different every time.
+	for (const KeyValue<int, Deformable> &E : deformables) {
+		if (E.value.pressure > 0.0) {
+			const Force *force = step_forces.getptr(E.key);
+			_apply_deformable_forces(E.key, force != nullptr ? *force : Force(), p_step, p_index == 0);
+		}
+	}
 	if (p_index > 1) {
 		return;
 	}
@@ -389,12 +524,16 @@ void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p
 	HashMap<int, Vector3> previous_forces;
 	SWAP(previous_forces, applied_forces);
 	for (const KeyValue<int, Vector3> &E : previous_forces) {
-		if (!step_forces.has(E.key) && E.key < (int)actors.size()) {
+		const Deformable *deformable = deformables.getptr(E.key);
+		if (!step_forces.has(E.key) && E.key < (int)actors.size() && (deformable == nullptr || deformable->pressure <= 0.0)) {
 			actors[E.key]->ClearExternalForces();
 		}
 	}
 	for (const KeyValue<int, Force> &E : step_forces) {
 		if (E.key < (int)actors.size() && (new_infos[E.key].type == ACTOR_SHELL || new_infos[E.key].type == ACTOR_ROD)) {
+			if (deformables[E.key].pressure > 0.0) {
+				continue;
+			}
 			_apply_deformable_forces(E.key, E.value, p_step, p_index == 0);
 			continue;
 		}
@@ -468,6 +607,7 @@ void SuperdexActorGroup::_read_state(uint32_t p_index) {
 }
 
 void SuperdexActorGroup::post_step(mochi::Scene *p_scene, double p_duration) {
+	_forget_new_points();
 	for (uint32_t i = 0; i < actors.size(); i++) {
 		_read_state(i);
 	}
@@ -493,11 +633,13 @@ void SuperdexActorGroup::send_commands(int p_ticks) {
 			point_force.second /= p_ticks;
 		}
 	}
+	step_filter = filter;
 	rebuild = rebuild_requested;
+	rebuild_keeps_state = keep_state_requested;
 	if (rebuild_requested) {
 		rebuild_requested = false;
 		// The previous results have a different number of actors.
-		ready = false;
+		ready = ready && keep_state_requested;
 	}
 }
 
@@ -575,7 +717,7 @@ void SuperdexActorGroup::apply_results() {
 	}
 	query_settings_changed = false;
 	states = step_states;
-	ready = !rebuild_requested;
+	ready = !rebuild_requested || keep_state_requested;
 	just_updated = true;
 }
 
@@ -664,10 +806,19 @@ void SuperdexActorGroup::queue_command(const Command &p_command) {
 	commands.push_back(p_command);
 }
 
-void SuperdexActorGroup::rebuild_actors(const Builder &p_builder) {
+void SuperdexActorGroup::set_contact_filter(const ContactFilter &p_filter) {
 	MutexLock lock(mutex);
-	commands.clear();
-	forces.clear();
+	filter = p_filter;
+}
+
+void SuperdexActorGroup::rebuild_actors(const Builder &p_builder, bool p_keep_state) {
+	MutexLock lock(mutex);
+	if (!p_keep_state) {
+		commands.clear();
+		forces.clear();
+	}
+	// If the state shouldn't be kept, asking for a second one before it happens doesn't change that.
+	keep_state_requested = p_keep_state && (!rebuild_requested || keep_state_requested);
 	rebuild_requested = true;
 	builder = p_builder;
 }
@@ -687,6 +838,78 @@ void SuperdexActorGroup::pin_point(int p_index, int p_point, const Vector3 &p_po
 		}
 		pin->target = p_position;
 		deformable->pins_changed = true;
+	});
+}
+
+void SuperdexActorGroup::pin_point_in_place(int p_index, int p_point) {
+	queue_command([this, p_index, p_point](mochi::Scene *p_scene, const LocalVector<mochi::Actor *> &p_actors) {
+		Deformable *deformable = deformables.getptr(p_index);
+		ERR_FAIL_NULL_MSG(deformable, "Only soft, shell and rod actors have points.");
+		ERR_FAIL_INDEX(p_point, (int)deformable->weights.size());
+		if (deformable->pins.has(p_point)) {
+			return;
+		}
+		mochi::Error error;
+		const PackedVector3Array points = _get_points(p_index, error);
+		CHECK_SUPERDEX(error, "pin a point");
+		Pin pin;
+		pin.previous = to_godot(p_actors[p_index]->GetRootTransform()).xform(points[p_point]);
+		pin.target = pin.previous;
+		deformable->pins.insert(p_point, pin);
+		deformable->pins_changed = true;
+	});
+}
+
+void SuperdexActorGroup::set_point_position(int p_index, int p_point, const Vector3 &p_position) {
+	queue_command([this, p_index, p_point, p_position](mochi::Scene *p_scene, const LocalVector<mochi::Actor *> &p_actors) {
+		ERR_FAIL_INDEX(p_index, (int)p_actors.size());
+		mochi::Error error;
+		PackedVector3Array points = _get_points(p_index, error);
+		PackedVector3Array velocities = _get_point_velocities(p_index, error);
+		CHECK_SUPERDEX(error, "move a point");
+		ERR_FAIL_INDEX(p_point, points.size());
+		ERR_FAIL_COND(velocities.size() != points.size());
+		points.set(p_point, to_godot(p_actors[p_index]->GetRootTransform()).xform_inv(p_position));
+		velocities.set(p_point, Vector3());
+		_set_points(p_index, points, error);
+		_set_point_velocities(p_index, velocities, error);
+		CHECK_SUPERDEX(error, "move a point");
+	});
+}
+
+void SuperdexActorGroup::transform_points(int p_index, const Transform3D &p_transform) {
+	queue_command([this, p_index, p_transform](mochi::Scene *p_scene, const LocalVector<mochi::Actor *> &p_actors) {
+		ERR_FAIL_INDEX(p_index, (int)p_actors.size());
+		mochi::Error error;
+		const Transform3D root = to_godot(p_actors[p_index]->GetRootTransform());
+		const Transform3D local = root.affine_inverse() * p_transform * root;
+		PackedVector3Array points = _get_points(p_index, error);
+		for (Vector3 &point : points) {
+			point = local.xform(point);
+		}
+		PackedVector3Array velocities;
+		velocities.resize_initialized(points.size());
+		_set_points(p_index, points, error);
+		_set_point_velocities(p_index, velocities, error);
+		if (Deformable *deformable = deformables.getptr(p_index)) {
+			for (KeyValue<int, Pin> &E : deformable->pins) {
+				E.value.previous = p_transform.xform(E.value.previous);
+				E.value.target = p_transform.xform(E.value.target);
+			}
+			deformable->pins_changed = true;
+		}
+		CHECK_SUPERDEX(error, "move an actor");
+	});
+}
+
+void SuperdexActorGroup::set_pressure(int p_index, real_t p_pressure) {
+	queue_command([this, p_index, p_pressure](mochi::Scene *p_scene, const LocalVector<mochi::Actor *> &p_actors) {
+		Deformable *deformable = deformables.getptr(p_index);
+		ERR_FAIL_NULL_MSG(deformable, "Only deformable actors have a pressure.");
+		if (deformable->pressure > 0.0 && p_pressure <= 0.0) {
+			p_actors[p_index]->ClearExternalForces();
+		}
+		deformable->pressure = p_pressure;
 	});
 }
 

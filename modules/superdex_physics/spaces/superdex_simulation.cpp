@@ -322,6 +322,75 @@ std::string SuperdexSimulation::_get_collision_layer(uint32_t p_layer, uint32_t 
 	return name;
 }
 
+void SuperdexSimulation::_apply_contact_filter(SuperdexSpaceObject *p_object, const LocalVector<Ref<SuperdexSpaceObject>> &p_objects) {
+	const SuperdexSpaceObject::ContactFilter *filter = p_object->get_contact_filter();
+	if (filter == nullptr) {
+		return;
+	}
+	const uint64_t layers = ((uint64_t)filter->layer << 32) | filter->mask;
+	const bool layers_changed = p_object->actors_changed || layers != p_object->applied_layers;
+	if (p_object->actors_changed) {
+		p_object->applied_exceptions.clear();
+	}
+	p_object->actors_changed = false;
+	if (!layers_changed && filter->exceptions.is_empty() && p_object->applied_exceptions.is_empty()) {
+		return;
+	}
+
+	LocalVector<mochi::Actor *> actors;
+	p_object->get_actors(actors);
+	if (layers_changed) {
+		p_object->applied_layers = layers;
+		const std::string layer = _get_collision_layer(filter->layer, filter->mask);
+		for (mochi::Actor *actor : actors) {
+			actor->SetContactLayer(layer);
+		}
+	}
+
+	// The others can get new actors at any time.
+	HashSet<uint64_t> exceptions;
+	const auto add_actors = [&](const LocalVector<mochi::Actor *> &p_actors) {
+		for (const mochi::Actor *actor : p_actors) {
+			exceptions.insert(actor->GetHandle().value);
+		}
+	};
+	for (const RID &rid : filter->exceptions) {
+		if (Body *const *body = bodies.getptr(rid)) {
+			add_actors((*body)->actors);
+			continue;
+		}
+		for (const Ref<SuperdexSpaceObject> &object : p_objects) {
+			if (object->get_rid() == rid) {
+				LocalVector<mochi::Actor *> others;
+				object->get_actors(others);
+				add_actors(others);
+			}
+		}
+	}
+	mochi::Error error;
+	const auto enable_contact = [&](uint64_t p_handle, bool p_enable) {
+		mochi::ActorHandle handle;
+		handle.value = p_handle;
+		if (scene->GetActor(handle) != nullptr) {
+			for (mochi::Actor *actor : actors) {
+				scene->EnableActorContactSymmetric(actor->GetHandle(), handle, p_enable, mochi::IncludeNestedActors::No, error);
+			}
+		}
+	};
+	for (const uint64_t handle : p_object->applied_exceptions) {
+		if (!exceptions.has(handle)) {
+			enable_contact(handle, true);
+		}
+	}
+	for (const uint64_t handle : exceptions) {
+		if (!p_object->applied_exceptions.has(handle)) {
+			enable_contact(handle, false);
+		}
+	}
+	p_object->applied_exceptions = HashSet<uint64_t>(exceptions);
+	ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Superdex failed to set collision exceptions: %s", error.GetDescription()));
+}
+
 void SuperdexSimulation::_apply_settings(Body *p_body, const SuperdexBodyCommand &p_command) {
 	mochi::Error error;
 	const std::string layer = _get_collision_layer(p_command.collision_layer, p_command.collision_mask);
@@ -690,6 +759,11 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 		}
 		for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
 			object->pre_substep(scene, substep, i, count);
+		}
+		if (i == 0) {
+			for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
+				_apply_contact_filter(object.ptr(), p_step.objects);
+			}
 		}
 		scene->Step(substep);
 	}

@@ -37,8 +37,10 @@
 #include "core/variant/variant.h"
 
 #include <functional>
+#include <vector>
 
 namespace mochi {
+class Error;
 class Actor;
 struct Constraint;
 } // namespace mochi
@@ -104,6 +106,8 @@ public:
 	struct BuildResult {
 		LocalVector<mochi::Actor *> actors;
 		LocalVector<mochi::Constraint *> constraints;
+		// Where the points of soft and shell actors start, by index, if that isn't their rest shape.
+		HashMap<int, PackedVector3Array> start_points;
 	};
 	// Runs on the simulation's thread. Returns false if it failed.
 	using Builder = std::function<bool(mochi::Scene *, BuildResult &)>;
@@ -137,6 +141,11 @@ private:
 		bool pins_changed = false;
 		// How much of the actor's mass belongs to each point, one in total.
 		LocalVector<real_t> weights;
+		// The force per area for a volume of one, like the pressure of soft bodies in Jolt.
+		real_t pressure = 0.0;
+		// Superdex only knows about changes after the next step, but there can be several before that.
+		PackedVector3Array new_points;
+		PackedVector3Array new_velocities;
 	};
 
 	// Simulation.
@@ -145,13 +154,17 @@ private:
 	LocalVector<mochi::Actor *> actors; // With links.
 	LocalVector<ActorInfo> new_infos;
 	LocalVector<ActorState> step_states;
-	LocalVector<Command> step_commands;
+	std::vector<Command> step_commands;
 	HashMap<int, Force> step_forces;
 	HashMap<int, Vector3> applied_forces;
 	LocalVector<bool> has_visual_mesh;
 	HashMap<int, Deformable> deformables;
 	bool new_infos_ready = false;
 	bool rebuild = false;
+	bool rebuild_keeps_state = false;
+	ContactFilter step_filter;
+	bool has_filter = false;
+	RID rid;
 
 	// Bodies in the query server. Only used by the physics server.
 	struct QueryBody {
@@ -167,7 +180,8 @@ private:
 	Builder builder;
 	LocalVector<ActorInfo> infos;
 	LocalVector<ActorState> states;
-	LocalVector<Command> commands;
+	// `LocalVector` moves its elements in a way that breaks functions.
+	std::vector<Command> commands;
 	HashMap<int, Force> forces;
 	Callable updated_callback;
 	LocalVector<ObjectID> colliders;
@@ -176,9 +190,19 @@ private:
 	bool ready = false;
 	bool just_updated = false;
 	bool rebuild_requested = false;
+	bool keep_state_requested = false;
+	ContactFilter filter;
 
 	void _add_actor(mochi::Scene *p_scene, mochi::Actor *p_actor, bool p_is_link, const String &p_link_name);
 	void _read_state(uint32_t p_index);
+	void _rebuild(mochi::Scene *p_scene);
+	// In local coordinates. The second one is only for soft and shell actors.
+	PackedVector3Array _get_points(int p_actor, mochi::Error &r_error) const;
+	PackedVector3Array _get_point_velocities(int p_actor, mochi::Error &r_error) const;
+	void _set_points(int p_actor, const PackedVector3Array &p_points, mochi::Error &r_error);
+	void _set_point_velocities(int p_actor, const PackedVector3Array &p_velocities, mochi::Error &r_error);
+	void _forget_new_points();
+	void _add_pressure(int p_actor, real_t p_pressure, LocalVector<Vector3> &r_forces) const;
 	void _apply_pins(mochi::Scene *p_scene, int p_actor, Deformable &r_deformable, real_t p_fraction);
 	void _apply_deformable_forces(int p_actor, const Force &p_force, double p_step, bool p_with_impulses);
 	void _create_query_bodies();
@@ -193,6 +217,9 @@ public:
 	virtual void destroy(mochi::Scene *p_scene) override;
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) override;
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) override;
+	virtual const ContactFilter *get_contact_filter() const override { return has_filter ? &step_filter : nullptr; }
+	virtual void get_actors(LocalVector<mochi::Actor *> &r_actors) const override { r_actors = LocalVector<mochi::Actor *>(actors); }
+	virtual RID get_rid() const override { return rid; }
 	virtual void enter_space(RID p_space) override { space = p_space; }
 	virtual void exit_space() override;
 	virtual void send_commands(int p_ticks) override;
@@ -215,13 +242,27 @@ public:
 	LocalVector<ActorState> get_states() const;
 
 	void queue_command(const Command &p_command);
-	// Destroys the actors and creates them again, optionally in a different way.
-	void rebuild_actors(const Builder &p_builder);
+	// Destroys the actors and creates them again, optionally in a different way. Deformable actors can keep
+	// their shape, velocity and pins, but only if they have the same number of points.
+	void rebuild_actors(const Builder &p_builder, bool p_keep_state = false);
+
+	// These must be called before it's added to a space. Without a filter, actors use the layers that they
+	// were created with.
+	void set_rid(RID p_rid) { rid = p_rid; }
+	void enable_contact_filter() { has_filter = true; }
+	void set_contact_filter(const ContactFilter &p_filter);
 
 	// Only for deformable actors. Pinned points move to their new position within one tick.
 	void pin_point(int p_index, int p_point, const Vector3 &p_position);
+	// Pins it where it is when the next step starts.
+	void pin_point_in_place(int p_index, int p_point);
 	void unpin_point(int p_index, int p_point);
 	void unpin_all_points(int p_index);
+	// These stop the points that they move. They aren't for rods.
+	void set_point_position(int p_index, int p_point, const Vector3 &p_position);
+	void transform_points(int p_index, const Transform3D &p_transform);
+	// Only for shells that are closed.
+	void set_pressure(int p_index, real_t p_pressure);
 	// Not for soft actors.
 	void apply_point_force(int p_index, int p_point, const Vector3 &p_force);
 	void apply_point_impulse(int p_index, int p_point, const Vector3 &p_impulse);

@@ -38,6 +38,7 @@
 
 class SuperdexBody3D;
 class SuperdexShape3D;
+class SuperdexSoftBody3D;
 
 // Simulates each space with a Superdex scene.
 //
@@ -45,8 +46,7 @@ class SuperdexShape3D;
 // of every body, but doesn't simulate anything. It also handles areas. Both servers use the same RIDs, which
 // means that its results can be passed on as they are.
 //
-// Whatever isn't implemented yet falls through to the dummy server, so soft bodies exist as nodes but have
-// no effect.
+// Queries and areas don't find soft bodies.
 class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 	GDSOFTCLASS(SuperdexPhysicsServer3D, PhysicsServer3DDummy);
 
@@ -60,6 +60,7 @@ class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 	SuperdexRIDMap<SuperdexSpace3D> space_owner;
 	SuperdexRIDMap<SuperdexBody3D> body_owner;
 	SuperdexRIDMap<SuperdexJoint3D> joint_owner;
+	SuperdexRIDMap<SuperdexSoftBody3D> soft_body_owner;
 	// Areas that change gravity or damping, with a bit for each.
 	HashMap<RID, uint32_t> area_overrides;
 	bool has_area_effects = false;
@@ -115,6 +116,7 @@ public:
 	virtual RID area_create() override { return query_server->area_create(); }
 	virtual void area_set_space(RID p_area, RID p_space) override { query_server->area_set_space(p_area, p_space); }
 	virtual RID area_get_space(RID p_area) const override { return query_server->area_get_space(p_area); }
+	SuperdexSoftBody3D *get_soft_body(RID p_rid) const { return soft_body_owner.get_or_null(p_rid); }
 	virtual void area_add_shape(RID p_area, RID p_shape, const Transform3D &p_transform = Transform3D(), bool p_disabled = false) override { query_server->area_add_shape(p_area, p_shape, p_transform, p_disabled); }
 	virtual void area_set_shape(RID p_area, int p_shape_idx, RID p_shape) override { query_server->area_set_shape(p_area, p_shape_idx, p_shape); }
 	virtual void area_set_shape_transform(RID p_area, int p_shape_idx, const Transform3D &p_transform) override { query_server->area_set_shape_transform(p_area, p_shape_idx, p_transform); }
@@ -230,6 +232,46 @@ public:
 	virtual bool generic_6dof_joint_get_flag(RID p_joint, Vector3::Axis p_axis, PS3DE::G6DOFJointAxisFlag p_flag) const override;
 	virtual void generic_6dof_joint_set_angular_target_rotation(RID p_joint, const Quaternion &p_target_rotation) override;
 	virtual Quaternion generic_6dof_joint_get_angular_target_rotation(RID p_joint) const override;
+
+	virtual RID soft_body_create() override;
+	virtual void soft_body_update_rendering_server(RID p_body, RequiredParam<PhysicsServer3DRenderingServerHandler> p_rendering_server_handler) override;
+	virtual void soft_body_set_space(RID p_body, RID p_space) override;
+	virtual RID soft_body_get_space(RID p_body) const override;
+	virtual void soft_body_set_mesh(RID p_body, RID p_mesh) override;
+	virtual AABB soft_body_get_bounds(RID p_body) const override;
+	virtual void soft_body_set_collision_layer(RID p_body, uint32_t p_layer) override;
+	virtual uint32_t soft_body_get_collision_layer(RID p_body) const override;
+	virtual void soft_body_set_collision_mask(RID p_body, uint32_t p_mask) override;
+	virtual uint32_t soft_body_get_collision_mask(RID p_body) const override;
+	virtual void soft_body_add_collision_exception(RID p_body, RID p_body_b) override;
+	virtual void soft_body_remove_collision_exception(RID p_body, RID p_body_b) override;
+	virtual void soft_body_get_collision_exceptions(RID p_body, List<RID> *p_exceptions) override;
+	virtual void soft_body_set_state(RID p_body, PS3DE::BodyState p_state, const Variant &p_variant) override;
+	virtual Variant soft_body_get_state(RID p_body, PS3DE::BodyState p_state) const override;
+	virtual void soft_body_set_transform(RID p_body, const Transform3D &p_transform) override;
+	virtual void soft_body_set_simulation_precision(RID p_body, int p_simulation_precision) override;
+	virtual int soft_body_get_simulation_precision(RID p_body) const override;
+	virtual void soft_body_set_total_mass(RID p_body, real_t p_total_mass) override;
+	virtual real_t soft_body_get_total_mass(RID p_body) const override;
+	virtual void soft_body_set_linear_stiffness(RID p_body, real_t p_stiffness) override;
+	virtual real_t soft_body_get_linear_stiffness(RID p_body) const override;
+	virtual void soft_body_set_shrinking_factor(RID p_body, real_t p_shrinking_factor) override;
+	virtual real_t soft_body_get_shrinking_factor(RID p_body) const override;
+	virtual void soft_body_set_pressure_coefficient(RID p_body, real_t p_pressure_coefficient) override;
+	virtual real_t soft_body_get_pressure_coefficient(RID p_body) const override;
+	virtual void soft_body_set_damping_coefficient(RID p_body, real_t p_damping_coefficient) override;
+	virtual real_t soft_body_get_damping_coefficient(RID p_body) const override;
+	virtual void soft_body_set_drag_coefficient(RID p_body, real_t p_drag_coefficient) override;
+	virtual real_t soft_body_get_drag_coefficient(RID p_body) const override;
+	virtual void soft_body_move_point(RID p_body, int p_point_index, const Vector3 &p_global_position) override;
+	virtual Vector3 soft_body_get_point_global_position(RID p_body, int p_point_index) const override;
+	virtual void soft_body_remove_all_pinned_points(RID p_body) override;
+	virtual void soft_body_pin_point(RID p_body, int p_point_index, bool p_pin) override;
+	virtual bool soft_body_is_point_pinned(RID p_body, int p_point_index) const override;
+	virtual void soft_body_apply_point_impulse(RID p_body, int p_point_index, const Vector3 &p_impulse) override;
+	virtual void soft_body_apply_point_force(RID p_body, int p_point_index, const Vector3 &p_force) override;
+	virtual void soft_body_apply_central_impulse(RID p_body, const Vector3 &p_impulse) override;
+	virtual void soft_body_apply_central_force(RID p_body, const Vector3 &p_force) override;
 
 	virtual void free_rid(RID p_rid) override;
 

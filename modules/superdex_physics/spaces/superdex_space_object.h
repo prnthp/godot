@@ -32,9 +32,12 @@
 
 #include "core/object/object_id.h"
 #include "core/object/ref_counted.h"
+#include "core/templates/hash_set.h"
+#include "core/templates/local_vector.h"
 #include "core/templates/rid.h"
 
 namespace mochi {
+class Actor;
 class Scene;
 } // namespace mochi
 
@@ -42,8 +45,25 @@ class Scene;
 class SuperdexSpaceObject : public RefCounted {
 	GDSOFTCLASS(SuperdexSpaceObject, RefCounted);
 
+public:
+	struct ContactFilter {
+		uint32_t layer = 1;
+		uint32_t mask = 1;
+		// Bodies and other objects.
+		HashSet<RID> exceptions;
+	};
+
+private:
+	// Only used by the simulation.
 	friend class SuperdexSimulation;
-	bool created = false; // Only used by the simulation.
+	bool created = false;
+	uint64_t applied_layers = 0;
+	// The actors that it currently ignores.
+	HashSet<uint64_t> applied_exceptions;
+
+protected:
+	// Set this when there are new actors.
+	bool actors_changed = true;
 
 public:
 	// These are called by the simulation, never at the same time as `send_commands` or `apply_results`.
@@ -51,6 +71,11 @@ public:
 	virtual void destroy(mochi::Scene *p_scene) = 0;
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {}
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
+
+	// What its actors collide with, or null if they decide that themselves. Also called by the simulation.
+	virtual const ContactFilter *get_contact_filter() const { return nullptr; }
+	virtual void get_actors(LocalVector<mochi::Actor *> &r_actors) const {}
+	virtual RID get_rid() const { return RID(); }
 
 	// Called by the physics server around everything below. `exit_space` can come without `enter_space`.
 	virtual void enter_space(RID p_space) {}

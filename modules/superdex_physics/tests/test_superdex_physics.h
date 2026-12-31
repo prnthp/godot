@@ -33,6 +33,7 @@
 #include "../nodes/superdex_articulation_3d.h"
 #include "../nodes/superdex_prefab_3d.h"
 #include "../objects/superdex_body_3d.h"
+#include "../objects/superdex_soft_body_3d.h"
 #include "../resources/superdex_sdf_shape_3d.h"
 #include "../superdex_context.h"
 #include "../superdex_physics_server_3d.h"
@@ -1045,6 +1046,149 @@ TEST_CASE("[SuperdexPhysics] Contacts") {
 	world.step(2);
 	REQUIRE(state->get_contact_count() == 2);
 	CHECK(state->get_contact_collider(0) != state->get_contact_collider(1));
+}
+
+// A horizontal sheet. Every quad has its own vertices, like in many imported meshes.
+static void make_sheet(real_t p_size, int p_quads, PackedVector3Array &r_vertices, PackedInt32Array &r_indices) {
+	const real_t quad = p_size / p_quads;
+	for (int x = 0; x < p_quads; x++) {
+		for (int z = 0; z < p_quads; z++) {
+			const int first = r_vertices.size();
+			for (int i = 0; i < 4; i++) {
+				r_vertices.push_back(Vector3((x + (i & 1)) * quad - p_size * 0.5, 0, (z + (i >> 1)) * quad - p_size * 0.5));
+			}
+			for (const int offset : { 0, 1, 2, 1, 3, 2 }) {
+				r_indices.push_back(first + offset);
+			}
+		}
+	}
+}
+
+static RID add_sheet(World &r_world, const Vector3 &p_position, real_t p_size = 1.0, int p_quads = 8) {
+	PackedVector3Array vertices;
+	PackedInt32Array indices;
+	make_sheet(p_size, p_quads, vertices, indices);
+	const RID sheet = r_world.server->soft_body_create();
+	r_world.rids.push_back(sheet);
+	r_world.server->get_soft_body(sheet)->set_triangles(vertices, indices);
+	r_world.server->soft_body_set_space(sheet, r_world.space);
+	r_world.server->soft_body_set_transform(sheet, Transform3D(Basis(), p_position));
+	return sheet;
+}
+
+TEST_CASE("[SuperdexPhysics] Soft bodies fall, collide and can be pushed") {
+	World world;
+	const RID sheet = add_sheet(world, Vector3(0, 1, 0));
+	// It's already there before the first step.
+	CHECK(world.server->soft_body_get_point_global_position(sheet, 0).is_equal_approx(Vector3(-0.5, 1, -0.5)));
+	CHECK(world.server->soft_body_get_bounds(sheet).is_equal_approx(AABB(Vector3(-0.5, 1, -0.5), Vector3(1, 0, 1))));
+	world.server->soft_body_set_damping_coefficient(sheet, 0.0);
+	world.server->soft_body_set_total_mass(sheet, 2.0);
+	world.server->soft_body_apply_central_impulse(sheet, Vector3(1, 0, 0));
+	world.step(15);
+	// Vertices in the same place are one point.
+	const Vector3 point = world.server->soft_body_get_point_global_position(sheet, 1);
+	CHECK(point.is_equal_approx(world.server->soft_body_get_point_global_position(sheet, 8 * 4)));
+	const real_t fallen = 0.5 * 9.8 * STEP * STEP * 15 * 16;
+	CHECK(point.y == doctest::Approx(1.0 - fallen).epsilon(0.01));
+	CHECK(point.x == doctest::Approx(-0.375 + 0.5 * STEP * 15).epsilon(0.02));
+
+	world.add_ground();
+	world.step(120);
+	const AABB bounds = world.server->soft_body_get_bounds(sheet);
+	CHECK(bounds.position.y > -0.001);
+	CHECK(bounds.size.y < 0.05);
+}
+
+TEST_CASE("[SuperdexPhysics] Soft bodies can be pinned") {
+	World world;
+	const RID sheet = add_sheet(world, Vector3(0, 2, 0));
+	const int corner = 0;
+	world.server->soft_body_pin_point(sheet, corner, true);
+	CHECK(world.server->soft_body_is_point_pinned(sheet, corner));
+	world.step(120);
+	const Vector3 start(-0.5, 2, -0.5);
+	CHECK(world.server->soft_body_get_point_global_position(sheet, corner).distance_to(start) < 0.001);
+	// It hangs from it.
+	CHECK(world.server->soft_body_get_bounds(sheet).get_center().y < 1.7);
+	CHECK(world.server->soft_body_get_bounds(sheet).position.y > 0.5);
+
+	SUBCASE("The pin moves") {
+		world.server->soft_body_move_point(sheet, corner, start + Vector3(0.2, 0.1, 0));
+		world.step(2);
+		CHECK(world.server->soft_body_get_point_global_position(sheet, corner).distance_to(start + Vector3(0.2, 0.1, 0)) < 0.001);
+	}
+	SUBCASE("Settings can change without letting go") {
+		const AABB before = world.server->soft_body_get_bounds(sheet);
+		world.server->soft_body_set_total_mass(sheet, 1.5);
+		world.server->soft_body_set_linear_stiffness(sheet, 0.6);
+		world.step(1);
+		const AABB after = world.server->soft_body_get_bounds(sheet);
+		CHECK(before.position.distance_to(after.position) < 0.05);
+		CHECK(world.server->soft_body_get_point_global_position(sheet, corner).distance_to(start) < 0.001);
+	}
+	SUBCASE("It falls when it's released") {
+		world.server->soft_body_remove_all_pinned_points(sheet);
+		CHECK_FALSE(world.server->soft_body_is_point_pinned(sheet, corner));
+		world.step(20);
+		CHECK(world.server->soft_body_get_point_global_position(sheet, corner).y < 1.7);
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Soft bodies use collision layers and exceptions") {
+	World world;
+	const RID ball = world.add_body(PS3DE::BODY_MODE_STATIC, world.add_sphere(0.3), Vector3(0, 0.5, 0));
+	const RID sheet = add_sheet(world, Vector3(0, 0.9, 0));
+	bool collides = false;
+
+	SUBCASE("By default they collide") {
+		collides = true;
+	}
+	SUBCASE("Layers") {
+		world.server->body_set_collision_layer(ball, 2);
+		world.server->body_set_collision_mask(ball, 2);
+	}
+	SUBCASE("Exception of the soft body") {
+		world.server->soft_body_add_collision_exception(sheet, ball);
+	}
+	SUBCASE("Exception of the body") {
+		world.server->body_add_collision_exception(ball, sheet);
+	}
+	SUBCASE("Removed exception") {
+		world.server->soft_body_add_collision_exception(sheet, ball);
+		world.step(2);
+		world.server->soft_body_remove_collision_exception(sheet, ball);
+		collides = true;
+	}
+	world.step(60);
+	const AABB bounds = world.server->soft_body_get_bounds(sheet);
+	CHECK((bounds.get_end().y > 0.75) == collides);
+}
+
+TEST_CASE("[SuperdexPhysics] Pressure inflates soft bodies") {
+	World world;
+	world.server->area_set_param(world.space, PS3DE::AREA_PARAM_GRAVITY, 0.0);
+	// A cube.
+	PackedVector3Array vertices;
+	for (int i = 0; i < 8; i++) {
+		vertices.push_back(Vector3(i & 1, (i >> 1) & 1, i >> 2));
+	}
+	PackedInt32Array indices = { 0, 1, 2, 1, 3, 2, 4, 6, 5, 5, 6, 7, 0, 2, 4, 2, 6, 4, 1, 5, 3, 3, 5, 7, 0, 4, 1, 1, 4, 5, 2, 3, 6, 3, 7, 6 };
+	const RID cube = world.server->soft_body_create();
+	world.rids.push_back(cube);
+	world.server->get_soft_body(cube)->set_triangles(vertices, indices);
+	world.server->soft_body_set_linear_stiffness(cube, 0.01);
+	world.server->soft_body_set_space(cube, world.space);
+	world.step(30);
+	CHECK(world.server->soft_body_get_bounds(cube).size.is_equal_approx(Vector3(1, 1, 1)));
+	world.server->soft_body_set_pressure_coefficient(cube, 50.0);
+	world.step(60);
+	const AABB bounds = world.server->soft_body_get_bounds(cube);
+	CHECK(bounds.size.x > 1.02);
+	CHECK(bounds.get_center().distance_to(Vector3(0.5, 0.5, 0.5)) < 0.05);
+	world.server->soft_body_set_pressure_coefficient(cube, 0.0);
+	world.step(120);
+	CHECK(world.server->soft_body_get_bounds(cube).size.x < bounds.size.x);
 }
 
 } // namespace TestSuperdexPhysics

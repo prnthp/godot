@@ -85,7 +85,7 @@ class SuperdexSpace3D {
 	int max_debug_contacts = 0;
 	// Bodies with new results that the game doesn't know about yet.
 	HashSet<RID> updated_bodies;
-	LocalVector<std::function<void(mochi::Scene *)>> callbacks;
+	std::vector<std::function<void(mochi::Scene *)>> callbacks;
 
 	// Nodes add and remove these on the main thread, while the space can be used by a physics thread.
 	Mutex objects_mutex;

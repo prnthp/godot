@@ -42,6 +42,7 @@
 #include "servers/physics_3d/physics_server_3d_enums.h"
 
 #include <functional>
+#include <vector>
 
 namespace mochi {
 class Actor;
@@ -139,7 +140,7 @@ struct SuperdexStep {
 	// All objects in the space.
 	LocalVector<Ref<SuperdexSpaceObject>> objects;
 	// Run after the bodies are up to date.
-	LocalVector<std::function<void(mochi::Scene *)>> callbacks;
+	std::vector<std::function<void(mochi::Scene *)>> callbacks;
 };
 
 // The part of a space that runs on Superdex's threads. Nothing else may touch it while a step runs.
@@ -170,6 +171,7 @@ class SuperdexSimulation {
 	void _apply_axis_locks(Body *p_body);
 	void _enable_contact(Body *p_a, Body *p_b, bool p_enable);
 	std::string _get_collision_layer(uint32_t p_layer, uint32_t p_mask);
+	void _apply_contact_filter(SuperdexSpaceObject *p_object, const LocalVector<Ref<SuperdexSpaceObject>> &p_objects);
 
 	mochi::Actor *_create_helper_actor(const Transform3D &p_transform, real_t p_mass);
 	void _pin_actor(mochi::Actor *p_actor, const Transform3D &p_transform);

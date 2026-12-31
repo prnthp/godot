@@ -33,6 +33,7 @@
 #include "joints/superdex_joint_3d.h"
 #include "objects/superdex_body_3d.h"
 #include "objects/superdex_body_direct_state_3d.h"
+#include "objects/superdex_soft_body_3d.h"
 #include "shapes/superdex_shape_3d.h"
 #include "superdex_context.h"
 
@@ -336,6 +337,10 @@ void SuperdexPhysicsServer3D::body_set_shape_disabled(RID p_body, int p_shape_id
 }
 
 void SuperdexPhysicsServer3D::body_attach_object_instance_id(RID p_body, ObjectID p_id) {
+	if (SuperdexSoftBody3D *soft_body = soft_body_owner.get_or_null(p_body)) {
+		soft_body->set_instance_id(p_id);
+		return;
+	}
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_instance_id(p_id);
@@ -343,6 +348,9 @@ void SuperdexPhysicsServer3D::body_attach_object_instance_id(RID p_body, ObjectI
 }
 
 ObjectID SuperdexPhysicsServer3D::body_get_object_instance_id(RID p_body) const {
+	if (const SuperdexSoftBody3D *soft_body = soft_body_owner.get_or_null(p_body)) {
+		return soft_body->get_instance_id();
+	}
 	const SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	if (body == nullptr) {
 		// Actors that aren't Godot bodies only have one in the query server.
@@ -564,6 +572,11 @@ bool SuperdexPhysicsServer3D::body_is_axis_locked(RID p_body, PS3DE::BodyAxis p_
 void SuperdexPhysicsServer3D::body_add_collision_exception(RID p_body, RID p_body_b) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
+	if (SuperdexSoftBody3D *soft_body = soft_body_owner.get_or_null(p_body_b)) {
+		// These work in both directions, and only the soft body has to know about it.
+		soft_body->add_exception(p_body);
+		return;
+	}
 	body->add_exception(p_body_b);
 	query_server->body_add_collision_exception(p_body, p_body_b);
 }
@@ -571,6 +584,10 @@ void SuperdexPhysicsServer3D::body_add_collision_exception(RID p_body, RID p_bod
 void SuperdexPhysicsServer3D::body_remove_collision_exception(RID p_body, RID p_body_b) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
+	if (SuperdexSoftBody3D *soft_body = soft_body_owner.get_or_null(p_body_b)) {
+		soft_body->remove_exception(p_body);
+		return;
+	}
 	body->remove_exception(p_body_b);
 	query_server->body_remove_collision_exception(p_body, p_body_b);
 }
@@ -843,9 +860,269 @@ Quaternion SuperdexPhysicsServer3D::generic_6dof_joint_get_angular_target_rotati
 	return joint->get_target_rotation();
 }
 
+/* Soft bodies */
+
+RID SuperdexPhysicsServer3D::soft_body_create() {
+	SuperdexSoftBody3D *body = memnew(SuperdexSoftBody3D);
+	const RID rid = query_server->soft_body_create();
+	body->set_rid(rid);
+	soft_body_owner.insert(rid, body);
+	return rid;
+}
+
+void SuperdexPhysicsServer3D::soft_body_update_rendering_server(RID p_body, RequiredParam<PhysicsServer3DRenderingServerHandler> p_rendering_server_handler) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	EXTRACT_PARAM_OR_FAIL(handler, p_rendering_server_handler);
+	body->update_rendering_server(handler);
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_space(RID p_body, RID p_space) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	SuperdexSpace3D *space = nullptr;
+	if (p_space.is_valid()) {
+		space = space_owner.get_or_null(p_space);
+		ERR_FAIL_NULL(space);
+	}
+	body->set_space(space);
+}
+
+RID SuperdexPhysicsServer3D::soft_body_get_space(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, RID());
+	return body->get_space() != nullptr ? body->get_space()->get_rid() : RID();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_mesh(RID p_body, RID p_mesh) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_mesh(p_mesh);
+}
+
+AABB SuperdexPhysicsServer3D::soft_body_get_bounds(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, AABB());
+	return body->get_bounds();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_collision_layer(RID p_body, uint32_t p_layer) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_collision_layer(p_layer);
+}
+
+uint32_t SuperdexPhysicsServer3D::soft_body_get_collision_layer(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0);
+	return body->get_collision_layer();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_collision_mask(RID p_body, uint32_t p_mask) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_collision_mask(p_mask);
+}
+
+uint32_t SuperdexPhysicsServer3D::soft_body_get_collision_mask(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0);
+	return body->get_collision_mask();
+}
+
+void SuperdexPhysicsServer3D::soft_body_add_collision_exception(RID p_body, RID p_body_b) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->add_exception(p_body_b);
+}
+
+void SuperdexPhysicsServer3D::soft_body_remove_collision_exception(RID p_body, RID p_body_b) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->remove_exception(p_body_b);
+}
+
+void SuperdexPhysicsServer3D::soft_body_get_collision_exceptions(RID p_body, List<RID> *p_exceptions) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	for (const RID &exception : body->get_exceptions()) {
+		p_exceptions->push_back(exception);
+	}
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_state(RID p_body, PS3DE::BodyState p_state, const Variant &p_variant) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	// Superdex decides on its own when they sleep.
+	if (p_state == PS3DE::BODY_STATE_TRANSFORM) {
+		body->transform(p_variant);
+	} else if (p_state != PS3DE::BODY_STATE_SLEEPING && p_state != PS3DE::BODY_STATE_CAN_SLEEP) {
+		ERR_FAIL_MSG("Soft bodies don't have a single velocity.");
+	}
+}
+
+Variant SuperdexPhysicsServer3D::soft_body_get_state(RID p_body, PS3DE::BodyState p_state) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, Variant());
+	switch (p_state) {
+		case PS3DE::BODY_STATE_TRANSFORM:
+			// The points are always in global coordinates.
+			return Transform3D();
+		case PS3DE::BODY_STATE_SLEEPING:
+			return false;
+		case PS3DE::BODY_STATE_CAN_SLEEP:
+			return true;
+		default:
+			ERR_FAIL_V_MSG(Variant(), "Soft bodies don't have a single velocity.");
+	}
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_transform(RID p_body, const Transform3D &p_transform) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->transform(p_transform);
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_simulation_precision(RID p_body, int p_simulation_precision) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_precision(p_simulation_precision);
+}
+
+int SuperdexPhysicsServer3D::soft_body_get_simulation_precision(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0);
+	return body->get_precision();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_total_mass(RID p_body, real_t p_total_mass) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_mass(p_total_mass);
+}
+
+real_t SuperdexPhysicsServer3D::soft_body_get_total_mass(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0.0);
+	return body->get_mass();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_linear_stiffness(RID p_body, real_t p_stiffness) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_stiffness(p_stiffness);
+}
+
+real_t SuperdexPhysicsServer3D::soft_body_get_linear_stiffness(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0.0);
+	return body->get_stiffness();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_shrinking_factor(RID p_body, real_t p_shrinking_factor) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_shrinking_factor(p_shrinking_factor);
+}
+
+real_t SuperdexPhysicsServer3D::soft_body_get_shrinking_factor(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0.0);
+	return body->get_shrinking_factor();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_pressure_coefficient(RID p_body, real_t p_pressure_coefficient) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_pressure(p_pressure_coefficient);
+}
+
+real_t SuperdexPhysicsServer3D::soft_body_get_pressure_coefficient(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0.0);
+	return body->get_pressure();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_damping_coefficient(RID p_body, real_t p_damping_coefficient) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_damping(p_damping_coefficient);
+}
+
+real_t SuperdexPhysicsServer3D::soft_body_get_damping_coefficient(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0.0);
+	return body->get_damping();
+}
+
+void SuperdexPhysicsServer3D::soft_body_set_drag_coefficient(RID p_body, real_t p_drag_coefficient) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->set_drag(p_drag_coefficient);
+}
+
+real_t SuperdexPhysicsServer3D::soft_body_get_drag_coefficient(RID p_body) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, 0.0);
+	return body->get_drag();
+}
+
+void SuperdexPhysicsServer3D::soft_body_move_point(RID p_body, int p_point_index, const Vector3 &p_global_position) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->move_point(p_point_index, p_global_position);
+}
+
+Vector3 SuperdexPhysicsServer3D::soft_body_get_point_global_position(RID p_body, int p_point_index) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, Vector3());
+	return body->get_point_position(p_point_index);
+}
+
+void SuperdexPhysicsServer3D::soft_body_remove_all_pinned_points(RID p_body) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->unpin_all_points();
+}
+
+void SuperdexPhysicsServer3D::soft_body_pin_point(RID p_body, int p_point_index, bool p_pin) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->pin_point(p_point_index, p_pin);
+}
+
+bool SuperdexPhysicsServer3D::soft_body_is_point_pinned(RID p_body, int p_point_index) const {
+	const SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL_V(body, false);
+	return body->is_point_pinned(p_point_index);
+}
+
+void SuperdexPhysicsServer3D::soft_body_apply_point_impulse(RID p_body, int p_point_index, const Vector3 &p_impulse) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->apply_point_impulse(p_point_index, p_impulse);
+}
+
+void SuperdexPhysicsServer3D::soft_body_apply_point_force(RID p_body, int p_point_index, const Vector3 &p_force) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->apply_point_force(p_point_index, p_force);
+}
+
+void SuperdexPhysicsServer3D::soft_body_apply_central_impulse(RID p_body, const Vector3 &p_impulse) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->apply_central_impulse(p_impulse);
+}
+
+void SuperdexPhysicsServer3D::soft_body_apply_central_force(RID p_body, const Vector3 &p_force) {
+	SuperdexSoftBody3D *body = soft_body_owner.get_or_null(p_body);
+	ERR_FAIL_NULL(body);
+	body->apply_central_force(p_force);
+}
+
 void SuperdexPhysicsServer3D::free_rid(RID p_rid) {
 	if (p_rid.is_null()) {
-		// What the dummy server returns for everything that is not implemented yet.
 		return;
 	}
 
@@ -856,6 +1133,9 @@ void SuperdexPhysicsServer3D::free_rid(RID p_rid) {
 	} else if (SuperdexBody3D *body = body_owner.get_or_null(p_rid)) {
 		body_owner.erase(p_rid);
 		memdelete(body);
+	} else if (SuperdexSoftBody3D *soft_body = soft_body_owner.get_or_null(p_rid)) {
+		soft_body_owner.erase(p_rid);
+		memdelete(soft_body);
 	} else if (SuperdexJoint3D *joint = joint_owner.get_or_null(p_rid)) {
 		joint_owner.erase(p_rid);
 		memdelete(joint);
@@ -878,9 +1158,7 @@ void SuperdexPhysicsServer3D::init() {
 	PhysicsServer3DDummy::init();
 	query_server->init();
 
-	if (SuperdexContext::create()) {
-		WARN_PRINT("Superdex physics is under development: soft bodies have no effect yet.");
-	}
+	SuperdexContext::create();
 }
 
 void SuperdexPhysicsServer3D::sync() {
