@@ -1304,6 +1304,18 @@ TEST_CASE("[SceneTree][SuperdexPhysics] Deformable nodes know their points befor
 	// Curves can change.
 	curve->set_point_position(1, Vector3(0, 0, 2));
 	CHECK(rod->get_point_count() == 21);
+	// Small ones keep their shape. This one starts along the X axis, and is longer than the straight line.
+	Ref<Curve3D> small;
+	small.instantiate();
+	small->add_point(Vector3(), Vector3(), Vector3(0.1, 0, 0));
+	small->add_point(Vector3(0.1, 0, 0.1), Vector3(-0.1, 0, 0), Vector3());
+	rod->set_curve(small);
+	rod->set_segment_length(0.01);
+	CHECK(rod->get_point_count() > 15);
+	const Vector3 start = rod->get_point_position(1) - rod->get_point_position(0);
+	CHECK(start.angle_to(Vector3(1, 0, 0)) < 0.15);
+	rod->set_curve(curve);
+	rod->set_segment_length(0.1);
 	ERR_PRINT_OFF; // It isn't simulated by the default physics engine.
 	SceneTree::get_singleton()->get_root()->add_child(rod);
 	ERR_PRINT_ON;

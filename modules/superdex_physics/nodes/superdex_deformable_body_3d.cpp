@@ -480,11 +480,14 @@ PackedVector3Array SuperdexRod3D::_get_path(real_t p_scale) const {
 	if (curve.is_null() || curve->get_point_count() < 2) {
 		return path;
 	}
-	const real_t length = curve->get_baked_length();
+	// By default, curves are only sampled every 0.2 meters, which makes small ones straight.
+	Ref<Curve3D> samples = curve->duplicate();
+	samples->set_bake_interval(MIN(curve->get_bake_interval(), segment_length * (real_t)0.5));
+	const real_t length = samples->get_baked_length();
 	ERR_FAIL_COND_V_MSG(length <= 0.0, path, vformat("The curve of '%s' has no length.", get_name()));
 	const int segments = CLAMP((int)Math::round(length / segment_length), 1, 10'000);
 	for (int i = 0; i <= segments; i++) {
-		path.push_back(curve->sample_baked(length * i / segments, true) * p_scale);
+		path.push_back(samples->sample_baked(length * i / segments, true) * p_scale);
 	}
 	return path;
 }
