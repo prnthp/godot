@@ -32,6 +32,8 @@
 
 #include "superdex_actor_group.h"
 
+#include "scene/resources/mesh.h"
+
 // What deformable actors are made of. All values are in SI units.
 struct SuperdexDeformableSettings {
 	String name;
@@ -93,6 +95,8 @@ Surface weld(const PackedVector3Array &p_vertices, const PackedInt32Array &p_ind
 SuperdexActorGroup::Builder build_shell(const Surface &p_surface, const PackedVector3Array &p_start, const Transform3D &p_transform, const SuperdexShellSettings &p_settings);
 // The path must have at least two points.
 SuperdexActorGroup::Builder build_rod(const PackedVector3Array &p_path, const Transform3D &p_transform, const SuperdexRodSettings &p_settings);
+// What it looks like before it moves.
+Ref<ArrayMesh> create_rod_mesh(const PackedVector3Array &p_path, real_t p_radius, const Ref<Material> &p_material);
 // These take the contents of a `.mochi.h5` file. It must contain tetrahedra for soft actors.
 SuperdexActorGroup::Builder build_soft(const PackedByteArray &p_model, const Transform3D &p_transform, real_t p_scale, const SuperdexSoftSettings &p_settings);
 SuperdexActorGroup::Builder build_shell(const PackedByteArray &p_model, const Transform3D &p_transform, real_t p_scale, const SuperdexShellSettings &p_settings);

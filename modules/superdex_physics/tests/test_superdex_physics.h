@@ -31,6 +31,7 @@
 #pragma once
 
 #include "../nodes/superdex_articulation_3d.h"
+#include "../nodes/superdex_deformable_body_3d.h"
 #include "../nodes/superdex_prefab_3d.h"
 #include "../objects/superdex_body_3d.h"
 #include "../objects/superdex_soft_body_3d.h"
@@ -1189,6 +1190,123 @@ TEST_CASE("[SuperdexPhysics] Pressure inflates soft bodies") {
 	world.server->soft_body_set_pressure_coefficient(cube, 0.0);
 	world.step(120);
 	CHECK(world.server->soft_body_get_bounds(cube).size.x < bounds.size.x);
+}
+
+TEST_CASE("[SuperdexPhysics] Rods hang between their pins and keep their shape when settings change") {
+	World world;
+	PackedVector3Array path;
+	for (int i = 0; i <= 20; i++) {
+		path.push_back(Vector3(i * 0.05, 0, 0));
+	}
+	SuperdexRodSettings settings;
+	settings.name = "Rope";
+	Ref<SuperdexActorGroup> group(memnew(SuperdexActorGroup(SuperdexDeformableBuilder::build_rod(path, Transform3D(Basis(), Vector3(0, 1, 0)), settings))));
+	group->pin_point_in_place(0, 0);
+	group->pin_point_in_place(0, 20);
+	world.get_space()->add_object(group);
+	world.step(1);
+	REQUIRE(group->get_actor_count() == 1);
+	CHECK(group->get_info(0).mass == doctest::Approx(0.1).epsilon(0.01));
+	const auto get_point = [&](int p_index) {
+		const SuperdexActorGroup::ActorState state = group->get_state(0);
+		return state.transform.xform(state.points[p_index]);
+	};
+
+	world.step(20);
+	CHECK(get_point(0).distance_to(Vector3(0, 1, 0)) < 0.001);
+	CHECK(get_point(20).distance_to(Vector3(1, 1, 0)) < 0.001);
+	const real_t middle = get_point(10).y;
+	CHECK(middle < 0.995);
+
+	settings.bend_stiffness = 0.002;
+	group->rebuild_actors(SuperdexDeformableBuilder::build_rod(path, Transform3D(Basis(), Vector3(0, 1, 0)), settings), true);
+	world.step(1);
+	CHECK(Math::abs(get_point(10).y - middle) < 0.005);
+	CHECK(get_point(20).distance_to(Vector3(1, 1, 0)) < 0.001);
+
+	group->unpin_point(0, 20);
+	real_t lowest = 1.0;
+	for (int i = 0; i < 60; i++) {
+		world.step(1);
+		lowest = MIN(lowest, get_point(20).y);
+	}
+	CHECK(get_point(0).distance_to(Vector3(0, 1, 0)) < 0.001);
+	// It swings through the bottom.
+	CHECK(lowest == doctest::Approx(0.0).epsilon(0.1));
+	world.get_space()->remove_object(group);
+}
+
+TEST_CASE("[SuperdexPhysics] Shells get stiffer") {
+	// A strip that is held at one end, and stretched by its own weight.
+	real_t lengths[2];
+	for (int i = 0; i < 2; i++) {
+		World world;
+		PackedVector3Array vertices;
+		PackedInt32Array indices;
+		make_sheet(1.0, 8, vertices, indices);
+		const SuperdexDeformableBuilder::Surface surface = SuperdexDeformableBuilder::weld(vertices, indices);
+		CHECK(surface.vertices.size() == 81);
+		CHECK(surface.get_area() == doctest::Approx(1.0));
+		SuperdexShellSettings settings;
+		settings.density = 1.0;
+		settings.damping = 5.0;
+		settings.poisson_ratio = 0.0;
+		settings.stretch_stiffness = i == 0 ? 100.0 : 1000.0;
+		// Vertical.
+		const Transform3D transform(Basis(Vector3(0, 0, 1), Math::PI * 0.5), Vector3(0, 5, 0));
+		Ref<SuperdexActorGroup> group(memnew(SuperdexActorGroup(SuperdexDeformableBuilder::build_shell(surface, PackedVector3Array(), transform, settings))));
+		for (int j = 0; j < surface.vertices.size(); j++) {
+			if (transform.xform(surface.vertices[j]).y > 5.499) {
+				group->pin_point_in_place(0, j);
+			}
+		}
+		world.get_space()->add_object(group);
+		world.step(240);
+		const SuperdexActorGroup::ActorState state = group->get_state(0);
+		lengths[i] = 0.0;
+		for (const Vector3 &point : state.points) {
+			lengths[i] = MAX(lengths[i], (real_t)5.5 - state.transform.xform(point).y);
+		}
+		world.get_space()->remove_object(group);
+	}
+	// The weight below each part stretches it, on average half of the total.
+	CHECK(lengths[1] - 1.0 == doctest::Approx(9.8 * 0.5 / 1000.0).epsilon(0.1));
+	CHECK(lengths[0] - 1.0 == doctest::Approx(9.8 * 0.5 / 100.0).epsilon(0.1));
+}
+
+TEST_CASE("[SceneTree][SuperdexPhysics] Deformable nodes know their points before they are simulated") {
+	SuperdexRod3D *rod = memnew(SuperdexRod3D);
+	CHECK(rod->get_point_count() == 0);
+	CHECK(rod->get_configuration_warnings().size() == 1);
+	Ref<Curve3D> curve;
+	curve.instantiate();
+	curve->add_point(Vector3());
+	curve->add_point(Vector3(0, 0, 1));
+	rod->set_curve(curve);
+	rod->set_segment_length(0.1);
+	rod->set_position(Vector3(1, 0, 0));
+	CHECK(rod->get_configuration_warnings().is_empty());
+	CHECK(rod->get_point_count() == 11);
+	CHECK(rod->get_point_position(10).is_equal_approx(Vector3(1, 0, 1)));
+	CHECK(rod->find_closest_point(Vector3(1, 0, 0.32)) == 3);
+	// Curves can change.
+	curve->set_point_position(1, Vector3(0, 0, 2));
+	CHECK(rod->get_point_count() == 21);
+	ERR_PRINT_OFF; // It isn't simulated by the default physics engine.
+	SceneTree::get_singleton()->get_root()->add_child(rod);
+	ERR_PRINT_ON;
+	// What it looks like.
+	CHECK(rod->get_child_count(true) == 1);
+	memdelete(rod);
+
+	SuperdexShell3D *shell = memnew(SuperdexShell3D);
+	Ref<PlaneMesh> plane;
+	plane.instantiate();
+	plane->set_subdivide_width(1);
+	shell->set_mesh(plane);
+	CHECK(shell->get_point_count() == 6);
+	CHECK(shell->get_configuration_warnings().is_empty());
+	memdelete(shell);
 }
 
 } // namespace TestSuperdexPhysics

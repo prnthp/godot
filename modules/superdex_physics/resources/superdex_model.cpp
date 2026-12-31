@@ -35,6 +35,7 @@
 
 #include "core/io/file_access.h"
 #include "core/object/class_db.h"
+#include "scene/resources/surface_tool.h"
 
 #include <mochi_physics/utils/mochi_model_utils.h>
 
@@ -154,6 +155,29 @@ AABB SuperdexModel::get_aabb() const {
 	return aabb;
 }
 
+Ref<ArrayMesh> SuperdexModel::create_mesh(const Ref<Material> &p_material, bool p_visual) const {
+	mochi::ModelData model;
+	if (data.is_empty() || !SuperdexModelUtils::load(data, model)) {
+		return Ref<ArrayMesh>();
+	}
+	const SuperdexTriMesh surface = p_visual && model.visualMesh.has_value() ? SuperdexModelUtils::get_visual_surface(model) : SuperdexModelUtils::get_surface(model);
+	if (surface.indices.is_empty()) {
+		return Ref<ArrayMesh>();
+	}
+	Ref<SurfaceTool> tool;
+	tool.instantiate();
+	tool->begin(Mesh::PRIMITIVE_TRIANGLES);
+	tool->set_smooth_group(UINT32_MAX);
+	for (uint32_t i = 0; i + 2 < surface.indices.size(); i += 3) {
+		for (int j : { 0, 2, 1 }) {
+			tool->add_vertex(surface.vertices[surface.indices[i + j]]);
+		}
+	}
+	tool->generate_normals();
+	tool->set_material(p_material);
+	return tool->commit();
+}
+
 PackedVector3Array SuperdexModel::get_surface_faces() const {
 	mochi::ModelData model;
 	if (data.is_empty() || !SuperdexModelUtils::load(data, model)) {
@@ -195,6 +219,7 @@ void SuperdexModel::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_sdf_cell_size"), &SuperdexModel::get_sdf_cell_size);
 	ClassDB::bind_method(D_METHOD("get_element_type"), &SuperdexModel::get_element_type);
 	ClassDB::bind_method(D_METHOD("get_aabb"), &SuperdexModel::get_aabb);
+	ClassDB::bind_method(D_METHOD("create_mesh", "material", "visual"), &SuperdexModel::create_mesh, DEFVAL(Ref<Material>()), DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("get_surface_faces"), &SuperdexModel::get_surface_faces);
 	ClassDB::bind_method(D_METHOD("get_sdf_surface_faces"), &SuperdexModel::get_sdf_surface_faces);
 	ClassDB::bind_method(D_METHOD("_get_bake_button"), &SuperdexModel::_get_bake_button);

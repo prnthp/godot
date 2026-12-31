@@ -30,8 +30,8 @@
 
 #include "superdex_prefab_3d.h"
 
-#include "../misc/superdex_model_utils.h"
 #include "../misc/superdex_prefab_loader.h"
+#include "../resources/superdex_model.h"
 #include "../superdex_physics_server_3d.h"
 #include "superdex_articulation_3d.h"
 #include "superdex_deformable_3d.h"
@@ -43,7 +43,6 @@
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/resources/3d/world_3d.h"
 #include "scene/resources/packed_scene.h"
-#include "scene/resources/surface_tool.h"
 
 // SuperDex Studio uses Z as the up axis.
 static Transform3D get_studio_to_godot() {
@@ -70,29 +69,6 @@ void SuperdexPrefab3D::set_collision_layer(uint32_t p_layer) {
 }
 
 /* Nodes */
-
-static Ref<Mesh> create_collision_mesh(const PackedByteArray &p_model, bool p_is_deformable) {
-	mochi::ModelData model;
-	if (p_model.is_empty() || !SuperdexModelUtils::load(p_model, model)) {
-		return Ref<Mesh>();
-	}
-	// Only deformable actors have both.
-	const SuperdexTriMesh surface = p_is_deformable && model.visualMesh.has_value() ? SuperdexModelUtils::get_visual_surface(model) : SuperdexModelUtils::get_surface(model);
-	if (surface.indices.is_empty()) {
-		return Ref<Mesh>();
-	}
-	Ref<SurfaceTool> tool;
-	tool.instantiate();
-	tool->begin(Mesh::PRIMITIVE_TRIANGLES);
-	tool->set_smooth_group(UINT32_MAX);
-	for (uint32_t i = 0; i + 2 < surface.indices.size(); i += 3) {
-		for (int j : { 0, 2, 1 }) {
-			tool->add_vertex(surface.vertices[surface.indices[i + j]]);
-		}
-	}
-	tool->generate_normals();
-	return tool->commit();
-}
 
 void SuperdexPrefab3D::create_actor_nodes(Node *p_owner) {
 	ERR_FAIL_COND(prefab.is_null());
@@ -160,7 +136,11 @@ void SuperdexPrefab3D::create_actor_nodes(Node *p_owner) {
 		}
 		if (!actor.shape.is_empty()) {
 			if (!collision_meshes.has(actor.shape)) {
-				collision_meshes[actor.shape] = create_collision_mesh(prefab->get_model_data(actor.shape), Object::cast_to<SuperdexDeformable3D>(node) != nullptr);
+				Ref<SuperdexModel> model;
+				model.instantiate();
+				model->set_data(prefab->get_model_data(actor.shape));
+				// Rigid actors have separate files for what they look like.
+				collision_meshes[actor.shape] = model->create_mesh(Ref<Material>(), Object::cast_to<SuperdexDeformable3D>(node) != nullptr);
 			}
 			if (collision_meshes[actor.shape].is_valid()) {
 				MeshInstance3D *model = memnew(MeshInstance3D);
@@ -179,7 +159,8 @@ void SuperdexPrefab3D::_find_actor_nodes(Node *p_node, HashMap<String, SuperdexA
 			continue;
 		}
 		SuperdexActor3D *actor = Object::cast_to<SuperdexActor3D>(child);
-		if (actor != nullptr) {
+		// Without a path it isn't part of a prefab.
+		if (actor != nullptr && !actor->get_actor_path().is_empty()) {
 			r_nodes[actor->get_actor_path()] = actor;
 		}
 		_find_actor_nodes(child, r_nodes);

@@ -82,6 +82,8 @@ public:
 	ElementType get_element_type() const;
 	AABB get_aabb() const;
 	PackedVector3Array get_surface_faces() const;
+	// What it looks like, with smooth normals. Some models have a separate mesh for that.
+	Ref<ArrayMesh> create_mesh(const Ref<Material> &p_material = Ref<Material>(), bool p_visual = true) const;
 	PackedVector3Array get_sdf_surface_faces() const;
 };
 

@@ -286,9 +286,9 @@ void SuperdexDeformable3D::update_state(const SuperdexActorGroup::ActorState &p_
 /* Points */
 
 Vector3 SuperdexDeformable3D::get_point_position(int p_point) const {
-	const SuperdexActorGroup::ActorState &state = get_actor_state();
-	ERR_FAIL_INDEX_V(p_point, state.points.size(), Vector3());
-	return state.transform.xform(state.points[p_point]);
+	const PackedVector3Array points = get_point_positions();
+	ERR_FAIL_INDEX_V(p_point, points.size(), Vector3());
+	return points[p_point];
 }
 
 PackedVector3Array SuperdexDeformable3D::get_point_positions() const {

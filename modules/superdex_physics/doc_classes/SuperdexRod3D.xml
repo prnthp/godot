@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexRod3D" inherits="SuperdexDeformableBody3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A rope, cable or flexible rod that is simulated by Superdex.
+	</brief_description>
+	<description>
+		Follows a [Curve3D] at first, and tries to get back to that shape. It can bend, stretch and twist. The points that are simulated are at the same distance from each other along the curve, starting with [code]0[/code].
+		[codeblock]
+		var rope = SuperdexRod3D.new()
+		rope.curve = Curve3D.new()
+		rope.curve.add_point(Vector3(0, 0, 0))
+		rope.curve.add_point(Vector3(2, 0, 0))
+		# Hold both ends.
+		rope.initial_pins = [0, rope.get_point_count() - 1]
+		add_child(rope)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="bend_stiffness" type="float" setter="set_bend_stiffness" getter="get_bend_stiffness" default="0.001">
+			How much it resists bending, which is the torque that bends it to a radius of one meter. For solid materials, this is [code]E * PI * pow(radius, 4) / 4[/code], where [code]E[/code] is Young's modulus. Ropes are much softer than that.
+		</member>
+		<member name="curve" type="Curve3D" setter="set_curve" getter="get_curve">
+			The path that it follows at first. It needs at least two points.
+		</member>
+		<member name="density" type="float" setter="set_density" getter="get_density" default="0.1">
+			The mass of each meter.
+		</member>
+		<member name="material" type="Material" setter="set_material" getter="get_material">
+			What it looks like. If it's empty, a plain material is used.
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.01">
+			Half of its thickness.
+		</member>
+		<member name="segment_length" type="float" setter="set_segment_length" getter="get_segment_length" default="0.05">
+			The distance between the points that are simulated. Shorter segments can bend more, but take more time. It is adjusted a bit to fit the length of the [member curve].
+		</member>
+		<member name="stretch_stiffness" type="float" setter="set_stretch_stiffness" getter="get_stretch_stiffness" default="1000.0">
+			How much it resists stretching, which is the force that would double its length.
+		</member>
+		<member name="twist_stiffness" type="float" setter="set_twist_stiffness" getter="get_twist_stiffness" default="0.001">
+			How much it resists twisting, which is the torque that twists each meter by one radian.
+		</member>
+	</members>
+</class>

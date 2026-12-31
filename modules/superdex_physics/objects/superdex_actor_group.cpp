@@ -283,15 +283,33 @@ void SuperdexActorGroup::_rebuild(mochi::Scene *p_scene) {
 		PackedVector3Array velocities;
 		HashMap<int, Pin> pins;
 		real_t pressure = 0.0;
+		// Only for rods.
+		mochi::TransformRT transform;
+		std::vector<mochi::real> displacements;
+		std::vector<mochi::real> axes;
 	};
 	mochi::Error error;
 	HashMap<int, Saved> saved;
 	if (rebuild_keeps_state) {
 		for (const KeyValue<int, Deformable> &E : deformables) {
-			if (new_infos[E.key].type == ACTOR_ROD || actors[E.key]->IsNestedSoftActor()) {
+			if (actors[E.key]->IsNestedSoftActor()) {
 				continue;
 			}
 			Saved state;
+			if (new_infos[E.key].type == ACTOR_ROD) {
+				const int point_count = E.value.weights.size();
+				state.transform = actors[E.key]->GetRootTransform();
+				state.displacements.resize(point_count * 3);
+				state.axes.resize((point_count - 1) * 3);
+				actors[E.key]->GetRodPose(mochi::Span<mochi::real>(state.displacements.data(), state.displacements.size()), mochi::Span<mochi::real>(state.axes.data(), state.axes.size()), error);
+				for (const KeyValue<int, Pin> &F : E.value.pins) {
+					Pin pin = F.value;
+					pin.constraint = nullptr;
+					state.pins.insert(F.key, pin);
+				}
+				saved.insert(E.key, state);
+				continue;
+			}
 			const Transform3D transform = to_godot(actors[E.key]->GetRootTransform());
 			state.points = transform.xform(_get_points(E.key, error));
 			state.velocities = Transform3D(transform.basis).xform(_get_point_velocities(E.key, error));
@@ -304,6 +322,13 @@ void SuperdexActorGroup::_rebuild(mochi::Scene *p_scene) {
 	create(p_scene);
 	for (const KeyValue<int, Saved> &E : saved) {
 		Deformable *deformable = deformables.getptr(E.key);
+		if (deformable != nullptr && new_infos[E.key].type == ACTOR_ROD && deformable->weights.size() * 3 == E.value.displacements.size()) {
+			actors[E.key]->SetRootTransform(E.value.transform, error);
+			actors[E.key]->SetRodPose(mochi::Span<const mochi::real>(E.value.displacements.data(), E.value.displacements.size()), mochi::Span<const mochi::real>(E.value.axes.data(), E.value.axes.size()), error);
+			deformable->pins = E.value.pins;
+			deformable->pins_changed = !deformable->pins.is_empty();
+			continue;
+		}
 		if (deformable == nullptr || (int)deformable->weights.size() != E.value.points.size()) {
 			continue;
 		}

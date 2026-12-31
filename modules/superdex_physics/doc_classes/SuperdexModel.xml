@@ -32,6 +32,14 @@
 				Creates the model from a [Mesh], see [method create_from_faces].
 			</description>
 		</method>
+		<method name="create_mesh" qualifiers="const">
+			<return type="ArrayMesh" />
+			<param index="0" name="material" type="Material" default="null" />
+			<param index="1" name="visual" type="bool" default="true" />
+			<description>
+				Returns a mesh of what the model looks like, with smooth normals. Some models have a separate mesh for that. If [param visual] is [code]false[/code], the mesh that is simulated is always used. Returns [code]null[/code] for rods and empty models.
+			</description>
+		</method>
 		<method name="get_aabb" qualifiers="const">
 			<return type="AABB" />
 			<description>

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexSoft3D" inherits="SuperdexDeformableBody3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A solid soft object that is simulated by Superdex, such as rubber or foam.
+	</brief_description>
+	<description>
+		Deforms, but keeps its volume more or less, depending on [member poisson_ratio]. It needs a [SuperdexModel] made of tetrahedra, which can be made with SuperDex Studio. If the model also has a separate mesh to look at, that one is shown.
+		[b]Note:[/b] Forces can't act on single points, only on the whole object. See [method SuperdexActor3D.apply_central_force].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="density" type="float" setter="set_density" getter="get_density" default="1000.0">
+			The mass of each cubic meter. Water has [code]1000[/code].
+		</member>
+		<member name="material" type="Material" setter="set_material" getter="get_material">
+			What it looks like. If it's empty, a plain material is used.
+		</member>
+		<member name="model" type="SuperdexModel" setter="set_model" getter="get_model">
+			The shape. It has to be made of tetrahedra, see [method SuperdexModel.get_element_type].
+		</member>
+		<member name="poisson_ratio" type="float" setter="set_poisson_ratio" getter="get_poisson_ratio" default="0.3">
+			How much it gets narrower when it is stretched, and wider when it is squashed. Its volume stays almost the same close to [code]0.5[/code], like rubber, and changes a lot at [code]0[/code], like foam.
+		</member>
+		<member name="youngs_modulus" type="float" setter="set_youngs_modulus" getter="get_youngs_modulus" default="100000.0">
+			How stiff the material is, in pascals. Foam has about [code]50000[/code], and soft rubber about [code]1000000[/code].
+		</member>
+	</members>
+</class>

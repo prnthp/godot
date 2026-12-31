@@ -32,6 +32,7 @@
 
 #include "nodes/superdex_articulation_3d.h"
 #include "nodes/superdex_deformable_3d.h"
+#include "nodes/superdex_deformable_body_3d.h"
 #include "nodes/superdex_prefab_3d.h"
 #include "resources/superdex_model.h"
 #include "resources/superdex_prefab.h"
@@ -86,6 +87,10 @@ void initialize_superdex_physics_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(SuperdexActor3D);
 		GDREGISTER_CLASS(SuperdexArticulation3D);
 		GDREGISTER_CLASS(SuperdexDeformable3D);
+		GDREGISTER_ABSTRACT_CLASS(SuperdexDeformableBody3D);
+		GDREGISTER_CLASS(SuperdexShell3D);
+		GDREGISTER_CLASS(SuperdexRod3D);
+		GDREGISTER_CLASS(SuperdexSoft3D);
 		GDREGISTER_CLASS(SuperdexPrefab3D);
 	}
 #ifdef TOOLS_ENABLED

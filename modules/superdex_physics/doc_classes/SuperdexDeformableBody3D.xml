@@ -1,0 +1,64 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexDeformableBody3D" inherits="SuperdexDeformable3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Base class for nodes that create a single deformable actor in Superdex.
+	</brief_description>
+	<description>
+		Unlike [SuperdexDeformable3D] itself, these nodes don't need a prefab. The actor is created at the node's transform when it enters the scene tree, and the node follows it from then on. Moving the node doesn't move the actor, see [method SuperdexActor3D.teleport] and [method reset] instead.
+		The actor's shape is shown in the editor and while the game runs. To show something else, add a [MeshInstance3D] with a mesh whose vertices are in the same places.
+		Properties can change while it's simulated, which keeps the current shape. This replaces the actor in Superdex though, so it's too slow for every frame.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="add_collision_exception_with">
+			<return type="void" />
+			<param index="0" name="node" type="Node" />
+			<description>
+				Stops collisions with a [CollisionObject3D] or a [SoftBody3D].
+			</description>
+		</method>
+		<method name="remove_collision_exception_with">
+			<return type="void" />
+			<param index="0" name="node" type="Node" />
+			<description>
+				Undoes [method add_collision_exception_with].
+			</description>
+		</method>
+		<method name="reset">
+			<return type="void" />
+			<description>
+				Gives it back its original shape, at the node's current transform. Points that were pinned later are released.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="affected_by_gravity" type="bool" setter="set_affected_by_gravity" getter="is_affected_by_gravity" default="true">
+			If [code]true[/code], gravity acts on it. It always uses the gravity of the whole space, not that of areas.
+		</member>
+		<member name="collision_layer" type="int" setter="set_collision_layer" getter="get_collision_layer" default="1">
+			The layers it is in. It collides with a body if either of them has a layer of the other in its mask.
+		</member>
+		<member name="collision_mask" type="int" setter="set_collision_mask" getter="get_collision_mask" default="1">
+			The layers it collides with, see [member collision_layer].
+		</member>
+		<member name="contact_margin" type="float" setter="set_contact_margin" getter="get_contact_margin" default="0.005">
+			How far away from its surface contacts start. A larger margin prevents that thin objects pass through each other, but leaves a visible gap.
+		</member>
+		<member name="damping" type="float" setter="set_damping" getter="get_damping" default="0.0">
+			How quickly all movement slows down, similar to air resistance.
+		</member>
+		<member name="friction" type="float" setter="set_friction" getter="get_friction" default="0.5">
+			The friction with everything it touches.
+		</member>
+		<member name="initial_pins" type="PackedInt32Array" setter="set_initial_pins" getter="get_initial_pins" default="PackedInt32Array()">
+			The points that are held in place from the start. [method SuperdexDeformable3D.find_closest_point] already works before it is simulated, which makes it easy to find them. Changes have no effect after it was created, use [method SuperdexDeformable3D.pin_point] then.
+		</member>
+		<member name="internal_damping" type="float" setter="set_internal_damping" getter="get_internal_damping" default="0.0">
+			How quickly it stops to wobble. Unlike [member damping], this doesn't slow down the movement as a whole.
+		</member>
+		<member name="self_collision" type="bool" setter="set_self_collision_enabled" getter="is_self_collision_enabled" default="false">
+			If [code]true[/code], it collides with itself, so that cloth can be folded for example. This takes more time to simulate.
+		</member>
+	</members>
+</class>

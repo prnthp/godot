@@ -41,10 +41,14 @@ def get_doc_classes():
         "SuperdexActor3D",
         "SuperdexArticulation3D",
         "SuperdexDeformable3D",
+        "SuperdexDeformableBody3D",
         "SuperdexModel",
         "SuperdexPrefab",
         "SuperdexPrefab3D",
+        "SuperdexRod3D",
         "SuperdexSDFShape3D",
+        "SuperdexShell3D",
+        "SuperdexSoft3D",
     ]
 
 

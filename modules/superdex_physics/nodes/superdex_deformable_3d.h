@@ -74,6 +74,7 @@ protected:
 	// What to show if there's no other mesh.
 	virtual Ref<Material> get_own_material() const;
 	const HashMap<int, Vector3> &get_pins() const { return pinned_points; }
+	void remember_pin(int p_point, const Vector3 &p_position) { pinned_points[p_point] = p_position; }
 
 public:
 	virtual void bind_actor(const Ref<SuperdexActorGroup> &p_group, int p_index, real_t p_scale) override;
@@ -81,9 +82,9 @@ public:
 	virtual void update_state(const SuperdexActorGroup::ActorState &p_state) override;
 
 	// Everything about points is in global coordinates.
-	int get_point_count() const { return get_actor_state().points.size(); }
+	int get_point_count() const { return get_point_positions().size(); }
 	Vector3 get_point_position(int p_point) const;
-	PackedVector3Array get_point_positions() const;
+	virtual PackedVector3Array get_point_positions() const;
 	int find_closest_point(const Vector3 &p_position) const;
 
 	void pin_point(int p_point);

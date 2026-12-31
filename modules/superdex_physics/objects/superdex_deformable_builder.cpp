@@ -31,6 +31,8 @@
 #include "superdex_deformable_builder.h"
 
 #include "../misc/superdex_conversions.h"
+#include "../misc/superdex_model_utils.h"
+#include "../resources/superdex_model.h"
 #include "../superdex_context.h"
 
 #include "core/error/error_macros.h"
@@ -167,27 +169,31 @@ SuperdexActorGroup::Builder SuperdexDeformableBuilder::build_shell(const PackedB
 	};
 }
 
+static mochi::ModelData create_rod_model(const PackedVector3Array &p_path, real_t p_radius, mochi::Error &r_error) {
+	std::vector<mochi::Real3> nodes;
+	for (const Vector3 &point : p_path) {
+		nodes.push_back(to_superdex(point));
+	}
+	constexpr int SIDES = 10;
+	mochi::ModelData model = mochi::experimental::GenerateTubularRodModelData(mochi::Span<const mochi::Real3>(nodes.data(), nodes.size()), {}, (mochi::real)p_radius, SIDES, false, r_error);
+	model.visualMesh = model.contactSkinMesh;
+	return model;
+}
+
+Ref<ArrayMesh> SuperdexDeformableBuilder::create_rod_mesh(const PackedVector3Array &p_path, real_t p_radius, const Ref<Material> &p_material) {
+	mochi::Error error;
+	const mochi::ModelData data = create_rod_model(p_path, p_radius, error);
+	ERR_FAIL_COND_V_MSG(!error.IsOK(), Ref<ArrayMesh>(), vformat("Superdex failed to create the mesh of a rod: %s", error.GetDescription()));
+	Ref<SuperdexModel> model;
+	model.instantiate();
+	model->set_data(SuperdexModelUtils::save(data));
+	return model->create_mesh(p_material);
+}
+
 SuperdexActorGroup::Builder SuperdexDeformableBuilder::build_rod(const PackedVector3Array &p_path, const Transform3D &p_transform, const SuperdexRodSettings &p_settings) {
 	return [p_path, p_transform, p_settings](mochi::Scene *p_scene, SuperdexActorGroup::BuildResult &r_result) {
 		mochi::Error error;
-		std::vector<mochi::Real3> nodes;
-		for (const Vector3 &point : p_path) {
-			nodes.push_back(to_superdex(point));
-		}
-		// Any direction that isn't along the segment works, but neighbors should be similar.
-		std::vector<mochi::Real3> axes;
-		Vector3 axis;
-		for (int i = 0; i + 1 < p_path.size(); i++) {
-			const Vector3 direction = (p_path[i + 1] - p_path[i]).normalized();
-			axis = axis.slide(direction);
-			if (axis.length_squared() < 0.01) {
-				axis = direction.get_any_perpendicular();
-			}
-			axis.normalize();
-			axes.push_back(to_superdex(axis));
-		}
-		constexpr int SIDES = 10;
-		const mochi::ModelData model = mochi::experimental::GenerateTubularRodModelData(mochi::Span<const mochi::Real3>(nodes.data(), nodes.size()), mochi::Span<const mochi::Real3>(axes.data(), axes.size()), (mochi::real)p_settings.radius, SIDES, false, error);
+		const mochi::ModelData model = create_rod_model(p_path, p_settings.radius, error);
 		CHECK_CREATED(error, p_settings.name);
 
 		mochi::RodActorParams params;
@@ -206,11 +212,9 @@ SuperdexActorGroup::Builder SuperdexDeformableBuilder::build_rod(const PackedVec
 		params.hasGravity = p_settings.has_gravity;
 		params.useContactSkin = true;
 		apply_contact_settings(p_settings, params.contact);
-		if (p_settings.self_collision) {
-			params.colliderType = mochi::ColliderType::PointCloud;
-			params.pointCloudCollider.radius = (mochi::real)p_settings.radius;
-			params.pointCloudCollider.selfContact = true;
-		}
+		params.colliderType = mochi::ColliderType::PointCloud;
+		params.pointCloudCollider.radius = (mochi::real)p_settings.thickness;
+		params.pointCloudCollider.selfContact = p_settings.self_collision;
 		mochi::Actor *actor = p_scene->CreateRodActor(params, error);
 		if (actor != nullptr) {
 			r_result.actors.push_back(actor);

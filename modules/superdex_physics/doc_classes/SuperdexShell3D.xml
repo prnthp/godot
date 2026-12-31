@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexShell3D" inherits="SuperdexDeformableBody3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A thin surface that is simulated by Superdex, such as cloth, paper or a bag.
+	</brief_description>
+	<description>
+		Bends easily, but resists stretching. The shape comes from [member mesh], or from [member model] for one that was made in SuperDex Studio. Each vertex of the mesh is a point that is simulated, so flat areas need enough of them to be able to bend. Vertices in the same place count as one.
+		See [SoftBody3D] for a similar node that works with all physics engines, but has fewer settings.
+		[codeblock]
+		var cloth = SuperdexShell3D.new()
+		var plane = PlaneMesh.new()
+		plane.subdivide_width = 20
+		plane.subdivide_depth = 20
+		cloth.mesh = plane
+		# Hang it up at one corner.
+		cloth.initial_pins = [cloth.find_closest_point(Vector3(-1, 0, -1))]
+		add_child(cloth)
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="bend_stiffness" type="float" setter="set_bend_stiffness" getter="get_bend_stiffness" default="0.0001">
+			How much it resists bending, which is the torque for each meter of its width that bends it to a radius of one meter. Cloth has about [code]0.0001[/code], and a sheet of paper about [code]0.001[/code].
+		</member>
+		<member name="density" type="float" setter="set_density" getter="get_density" default="0.3">
+			The mass of each square meter. A T-shirt has about [code]0.15[/code], and jeans have about [code]0.4[/code].
+		</member>
+		<member name="mesh" type="Mesh" setter="set_mesh" getter="get_mesh">
+			The surface to simulate, unless there is a [member model].
+		</member>
+		<member name="model" type="SuperdexModel" setter="set_model" getter="get_model">
+			A model made of triangles to use instead of [member mesh].
+		</member>
+		<member name="poisson_ratio" type="float" setter="set_poisson_ratio" getter="get_poisson_ratio" default="0.25">
+			How much it gets narrower when it is stretched.
+		</member>
+		<member name="stretch_stiffness" type="float" setter="set_stretch_stiffness" getter="get_stretch_stiffness" default="1000.0">
+			How much it resists stretching, which is the force for each meter of its width that would double its length.
+		</member>
+	</members>
+</class>
