@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexBot" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A robot that was made in SuperDex Studio.
+	</brief_description>
+	<description>
+		Contains the links, joints, shapes and models of a robot, for use with [SuperdexBot3D]. Godot imports [code].superdex_bot[/code] files as scenes that contain one. Robots that are put together from other files, such as an arm with a hand, are stored as a whole. The files must be in a folder that has a [code].superdex_root[/code] file in it or above it, as in SuperDex Studio, if they use paths that start with [code]//[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_bot_name">
+			<return type="String" />
+			<description>
+				Returns the name of the robot.
+			</description>
+		</method>
+		<method name="get_default_pose">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the position of each joint in the pose that the robot starts with, in radians or meters.
+			</description>
+		</method>
+		<method name="get_joint_names">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of the joints that can move. Poses and targets are in the same order.
+			</description>
+		</method>
+		<method name="get_link_names">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of the links. The first one is the base.
+			</description>
+		</method>
+		<method name="is_empty" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if there is no robot in it.
+			</description>
+		</method>
+		<method name="load_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Loads a [code].superdex_bot[/code] file and all files that it needs. They must be real files, so this doesn't work for files in an exported project.
+			</description>
+		</method>
+	</methods>
+</class>

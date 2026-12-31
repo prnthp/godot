@@ -1,0 +1,331 @@
+/**************************************************************************/
+/*  test_superdex_robotics.h                                              */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#pragma once
+
+#include "../nodes/superdex_bot_3d.h"
+
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
+#include "tests/test_macros.h"
+#include "tests/test_utils.h"
+
+#include "modules/superdex_physics/tests/superdex_test_world.h"
+
+namespace TestSuperdexRobotics {
+
+using TestSuperdexPhysics::STEP;
+using TestSuperdexPhysics::World;
+
+constexpr double MASS = 2.0;
+constexpr double LENGTH = 0.5;
+
+// These need Superdex's headers, so they are in a file of their own.
+Ref<SuperdexBotSimulation> make_simulation(const Ref<SuperdexBot> &p_bot, SuperdexBotSimulation::Settings p_settings, const SuperdexBotSimulation::Drive &p_drive);
+PackedVector3Array get_link_positions(const Ref<SuperdexBot> &p_bot, const PackedFloat64Array &p_pose);
+
+// An arm with two joints and a weight at the end of each link. Z is the up axis, and it extends along X.
+static const char *ARM = R"({
+	"name": "arm",
+	"joints": [
+		{ "name": "mount", "type": "Hard" },
+		{ "name": "shoulder", "type": "Revolute", "axis": [0, -1, 0] },
+		{ "name": "elbow", "type": "Revolute", "axis": [0, -1, 0], "parentLinkFromJoint": { "translation": [0.5, 0, 0] } }
+	],
+	"links": [
+		{ "name": "base", "mass": 1, "centerOfMass": [0, 0, 0], "momentOfInertia": [0.01, 0, 0, 0.01, 0, 0.01] },
+		{ "name": "upper", "parentLink": 0, "mass": 2, "centerOfMass": [0.5, 0, 0], "momentOfInertia": [0.001, 0, 0, 0.001, 0, 0.001] },
+		{ "name": "lower", "parentLink": 1, "mass": 2, "centerOfMass": [0.5, 0, 0], "momentOfInertia": [0.001, 0, 0, 0.001, 0, 0.001],
+			"sensors": [{ "type": "SENSOR_JOINT_ENCODER", "name": "encoder" }] }
+	],
+	"defaultPose": [0.2, -0.4]
+})";
+
+struct TestFiles {
+	String folder;
+
+	explicit TestFiles(const String &p_name) :
+			folder(TestUtils::get_temp_path(p_name)) {
+		DirAccess::make_dir_recursive_absolute(folder);
+	}
+	String add(const String &p_path, const String &p_content) const {
+		const String path = folder.path_join(p_path);
+		DirAccess::make_dir_recursive_absolute(path.get_base_dir());
+		const Ref<FileAccess> file = FileAccess::open(path, FileAccess::WRITE);
+		file->store_string(p_content);
+		return path;
+	}
+};
+
+static Ref<SuperdexBot> load_arm(const String &p_test) {
+	const TestFiles files(p_test);
+	Ref<SuperdexBot> bot;
+	bot.instantiate();
+	CHECK(bot->load_file(files.add("arm.superdex_bot", ARM)) == OK);
+	return bot;
+}
+
+struct BotWorld : public World {
+	Ref<SuperdexBotSimulation> simulation;
+	Ref<SuperdexActorGroup> group;
+
+	BotWorld(const Ref<SuperdexBot> &p_bot, const SuperdexBotSimulation::Settings &p_settings, const SuperdexBotSimulation::Drive &p_drive) {
+		simulation = make_simulation(p_bot, p_settings, p_drive);
+		group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup([created = simulation](mochi::Scene *p_scene, SuperdexActorGroup::BuildResult &r_result) mutable {
+			return created->create(p_scene, r_result);
+		})));
+		get_space()->add_object(group);
+	}
+	~BotWorld() {
+		get_space()->remove_object(group);
+	}
+	PackedFloat64Array get_positions() const { return group->get_state(0).dof_positions; }
+};
+
+TEST_CASE("[SuperdexRobotics] Robots can be loaded and put together") {
+	const TestFiles files("superdex_bots");
+	(void)files.add(".superdex_root", "");
+	(void)files.add("arms/arm.superdex_bot", ARM);
+	const String path = files.add("combos/long_arm.superdex_bot", R"({
+		"name": "long_arm",
+		"base": "//arms/arm.superdex_bot",
+		"modifications": [{ "AttachLink": {
+			"name": "hand", "parentLinkName": "lower",
+			"joint": { "name": "wrist", "type": "Prismatic", "axis": [1, 0, 0], "parentLinkFromJoint": { "translation": [0.5, 0, 0] } },
+			"link": { "name": "hand", "mass": 1, "centerOfMass": [0, 0, 0], "momentOfInertia": [0.001, 0, 0, 0.001, 0, 0.001],
+				"sensors": [{ "type": "SENSOR_LINK_CONTACT_FORCE", "name": "touch", "params": "touch.superdex_sensor" }] }
+		} }]
+	})");
+	(void)files.add("combos/touch.superdex_sensor", R"({ "sampleRateHz": 30.0 })");
+
+	Ref<SuperdexBot> bot;
+	bot.instantiate();
+	REQUIRE(bot->load_file(path) == OK);
+	CHECK(bot->get_bot_name() == "long_arm");
+	CHECK(bot->get_link_names() == PackedStringArray({ "base", "upper", "lower", "hand" }));
+	CHECK(bot->get_joint_names() == PackedStringArray({ "shoulder", "elbow", "wrist" }));
+	CHECK(bot->get_default_pose().size() == 3);
+	CHECK(bot->get_default_pose()[0] == doctest::Approx(0.2));
+	CHECK(bot->get_source_files().size() == 3);
+	// Nothing may depend on where the files were.
+	const String json = bot->get("json");
+	CHECK_FALSE(json.contains(files.folder));
+	CHECK(json.contains("sampleRateHz"));
+
+	const PackedVector3Array positions = get_link_positions(bot, PackedFloat64Array({ Math::PI / 2.0, -Math::PI / 2.0, 0.25 }));
+	REQUIRE(positions.size() == 4);
+	CHECK(positions[2].is_equal_approx(Vector3(0, 0, 0.5)));
+	CHECK(positions[3].is_equal_approx(Vector3(0.75, 0, 0.5)));
+
+	ERR_PRINT_OFF;
+	CHECK(bot->load_file(files.folder.path_join("missing.superdex_bot")) != OK);
+	CHECK(bot->load_file(files.add("broken.superdex_bot", "{ \"links\": 3 }")) != OK);
+	ERR_PRINT_ON;
+	CHECK(bot->get_bot_name() == "long_arm");
+}
+
+TEST_CASE("[SuperdexRobotics] Robots hold their pose and move to their targets") {
+	const Ref<SuperdexBot> bot = load_arm("superdex_drive");
+	SuperdexBotSimulation::Settings settings;
+	SuperdexBotSimulation::Drive drive;
+
+	SUBCASE("Without gravity") {
+		settings.gravity = false;
+		BotWorld world(bot, settings, drive);
+		world.step(30);
+		CHECK(world.get_positions()[0] == doctest::Approx(0.2).epsilon(0.0001));
+		CHECK(world.get_positions()[1] == doctest::Approx(-0.4).epsilon(0.0001));
+
+		world.simulation->set_targets(PackedFloat64Array({ 1.0, 0.5 }));
+		world.step(60);
+		CHECK(world.get_positions()[0] == doctest::Approx(1.0).epsilon(0.001));
+		CHECK(world.get_positions()[1] == doctest::Approx(0.5).epsilon(0.001));
+	}
+
+	SUBCASE("With gravity, joints sag like springs") {
+		settings.pose = PackedFloat64Array({ 0.0, 0.0 });
+		drive.frequency = 10.0;
+		// Superdex's Z axis is up, but the space's gravity points along -Y.
+		settings.transform = SuperdexActorGroup3D::get_studio_to_godot();
+		BotWorld world(bot, settings, drive);
+		world.step(180);
+		const double gravity = 9.8;
+		const double omega = Math::TAU * drive.frequency;
+		const double elbow_inertia = MASS * LENGTH * LENGTH + 0.001;
+		const double elbow = -MASS * gravity * LENGTH / (elbow_inertia * omega * omega);
+		CHECK(world.get_positions()[1] == doctest::Approx(elbow).epsilon(0.02));
+		const double shoulder_inertia = MASS * LENGTH * LENGTH * 5.0 + 0.002;
+		const double shoulder = -MASS * gravity * LENGTH * 3.0 / (shoulder_inertia * omega * omega);
+		CHECK(world.get_positions()[0] == doctest::Approx(shoulder).epsilon(0.02));
+	}
+
+	SUBCASE("Passive joints swing freely") {
+		settings.pose = PackedFloat64Array({ 0.0, 0.0 });
+		settings.transform = SuperdexActorGroup3D::get_studio_to_godot();
+		drive.passive_joints = { "elbow" };
+		BotWorld world(bot, settings, drive);
+		world.step(20);
+		CHECK(Math::abs(world.get_positions()[0]) < 0.3);
+		CHECK(world.get_positions()[1] < -0.5);
+
+		// Both do once there's no drive.
+		drive.enabled = false;
+		world.simulation->set_drive(drive);
+		world.step(20);
+		CHECK(world.get_positions()[0] < -0.5);
+	}
+
+	SUBCASE("The base can move") {
+		settings.base_mode = SuperdexBotSimulation::BASE_MODE_FREE;
+		BotWorld world(bot, settings, drive);
+		world.step(30);
+		CHECK(world.group->get_info(0).dof_count == 8);
+		CHECK(world.group->get_state(1).transform.origin.y < -1.0);
+		// The rest still holds its pose, since everything falls together.
+		CHECK(world.get_positions()[6] == doctest::Approx(0.2).epsilon(0.01));
+	}
+}
+
+TEST_CASE("[SuperdexRobotics] Sensors") {
+	const Ref<SuperdexBot> bot = load_arm("superdex_sensors");
+	SuperdexBotSimulation::Settings settings;
+	settings.gravity = false;
+	SuperdexBotSimulation::SensorSettings encoder;
+	encoder.name = "elbow_only";
+	encoder.type = "SENSOR_JOINT_ENCODER";
+	encoder.link = "base";
+	encoder.params = R"({ "joints": ["elbow"], "offset": [1.0] })";
+	settings.sensors.push_back(encoder);
+	BotWorld world(bot, settings, SuperdexBotSimulation::Drive());
+	world.simulation->set_targets(PackedFloat64Array({ 1.0, 0.5 }));
+	world.step(5);
+
+	const Vector<SuperdexBotSimulation::Sensor> sensors = world.simulation->get_sensors();
+	REQUIRE(sensors.size() == 2);
+	const SuperdexActorGroup::ActorState state = world.group->get_state(0);
+	CHECK(sensors[0].name == "base/elbow_only");
+	CHECK(sensors[0].shape == PackedInt32Array({ 2, 1 }));
+	REQUIRE(sensors[0].values.size() == 2);
+	CHECK(sensors[0].values[0] == doctest::Approx(state.dof_positions[1] + 1.0));
+	CHECK(sensors[1].name == "lower/encoder");
+	REQUIRE(sensors[1].values.size() == 4);
+	CHECK(sensors[1].values[0] == doctest::Approx(state.dof_positions[0]));
+	CHECK(sensors[1].values[2] == doctest::Approx(state.dof_velocities[0]));
+	CHECK(state.dof_velocities[0] > 0.1);
+}
+
+TEST_CASE("[SuperdexRobotics] Controllers") {
+	const Ref<SuperdexBot> bot = load_arm("superdex_controllers");
+	SuperdexBotSimulation::Settings settings;
+	settings.gravity = false;
+	SuperdexBotSimulation::Controller controller;
+	controller.name = "test";
+
+	SUBCASE("Joint space") {
+		controller.type = "BASIC_JSC_PD";
+		controller.params = R"({ "Kp": [100.0, 20.0], "Kd": [15.0, 3.0], "saturation": [-1.0, -1.0], "deadband": [0.0, 0.0] })";
+		settings.controllers.push_back(controller);
+		BotWorld world(bot, settings, SuperdexBotSimulation::Drive());
+		world.step(30);
+		CHECK(world.get_positions()[0] == doctest::Approx(0.2).epsilon(0.001));
+		// It replaces the drive, so the targets of that don't matter.
+		world.simulation->set_targets(PackedFloat64Array({ -1.0, -1.0 }));
+		world.simulation->set_controller_input("test", PackedFloat64Array({ 0.8, 0.3 }));
+		world.step(180);
+		CHECK(world.get_positions()[0] == doctest::Approx(0.8).epsilon(0.01));
+		CHECK(world.get_positions()[1] == doctest::Approx(0.3).epsilon(0.01));
+	}
+
+	SUBCASE("Joint space with a free base") {
+		settings.base_mode = SuperdexBotSimulation::BASE_MODE_FREE;
+		controller.type = "BASIC_JSC_PD";
+		controller.params = R"({ "Kp": [0, 0, 0, 0, 0, 0, 5.0, 2.0], "Kd": [0, 0, 0, 0, 0, 0, 0.5, 0.2], "saturation": [-1, -1, -1, -1, -1, -1, -1, -1], "deadband": [0, 0, 0, 0, 0, 0, 0, 0] })";
+		settings.controllers.push_back(controller);
+		BotWorld world(bot, settings, SuperdexBotSimulation::Drive());
+		// There are no values for the base.
+		world.simulation->set_controller_input("test", PackedFloat64Array({ 0.8, 0.3 }));
+		world.step(300);
+		REQUIRE(world.get_positions().size() == 8);
+		CHECK(world.get_positions()[6] == doctest::Approx(0.8).epsilon(0.02));
+		CHECK(world.get_positions()[7] == doctest::Approx(0.3).epsilon(0.02));
+
+		world.simulation->set_controller_input("test", PackedFloat64Array({ 0.0 }));
+		ERR_PRINT_OFF;
+		world.step();
+		ERR_PRINT_ON;
+		CHECK(world.get_positions()[6] == doctest::Approx(0.8).epsilon(0.02));
+	}
+
+	SUBCASE("Task space") {
+		settings.pose = PackedFloat64Array({ 0.8, -1.6 });
+		// Moved and turned, to check that the target is global.
+		settings.transform = Transform3D(Basis(Vector3(0, 0, 1), 1.0), Vector3(1, 2, 3));
+		controller.type = "BASIC_OSC_PD";
+		controller.params = R"({ "Kp_p": 400.0, "Kd_p": 60.0, "Kp_r": 0.0, "Kd_r": 0.0, "EELinkFromEE": { "translation": [0.5, 0, 0] }, "bApplyMaxErrorMagnitudeNormalization": false })";
+		controller.init_args = R"({ "baseLinkName": "base", "eeLinkName": "lower" })";
+		settings.controllers.push_back(controller);
+		BotWorld world(bot, settings, SuperdexBotSimulation::Drive());
+		const Transform3D target = settings.transform * Transform3D(Basis(), Vector3(0.6, 0.0, 0.3));
+		world.simulation->set_controller_pose("test", target);
+		world.step(300);
+		const Vector3 tip = world.group->get_state(3).transform.xform(Vector3(0.5, 0, 0));
+		CHECK(tip.distance_to(target.origin) < 0.002);
+	}
+}
+
+TEST_CASE("[SuperdexRobotics][SceneTree] Robot nodes match the robot") {
+	const Ref<SuperdexBot> bot = load_arm("superdex_bot_nodes");
+	SuperdexBot3D *node = memnew(SuperdexBot3D);
+	node->set_bot(bot);
+	node->create_actor_nodes();
+	SceneTree::get_singleton()->get_root()->add_child(node);
+
+	CHECK(node->get_joint_count() == 2);
+	CHECK(node->get_joint_names() == PackedStringArray({ "shoulder", "elbow" }));
+	const SuperdexActor3D *lower = node->get_link("lower");
+	REQUIRE(lower != nullptr);
+	CHECK(lower->get_global_position().is_equal_approx(Vector3(0.5 * Math::cos(0.2), 0.5 * Math::sin(0.2), 0)));
+	CHECK(node->get_link("missing") == nullptr);
+
+	CHECK(node->get_target_position("elbow") == doctest::Approx(-0.4));
+	node->set_target_position("elbow", 0.7);
+	CHECK(node->get_target_positions()[1] == doctest::Approx(0.7));
+	CHECK(node->get_target_position("shoulder") == doctest::Approx(0.2));
+	ERR_PRINT_OFF;
+	node->set_target_position("wrist", 1.0);
+	node->set_target_positions(PackedFloat64Array({ 1.0 }));
+	ERR_PRINT_ON;
+	CHECK(node->get_target_position("elbow") == doctest::Approx(0.7));
+	memdelete(node);
+}
+
+} // namespace TestSuperdexRobotics

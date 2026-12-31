@@ -106,7 +106,7 @@ public:
 
 	// What else happens on the simulation's thread, for actors that belong to something bigger.
 	struct Extension {
-		virtual void pre_substep(mochi::Scene *p_scene, double p_step) {}
+		virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {}
 		// Before the state is read.
 		virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
 		// Has to destroy the actors as well.

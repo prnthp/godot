@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ResourceImporterSuperdexBot" inherits="ResourceImporter" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Imports robots from SuperDex Studio.
+	</brief_description>
+	<description>
+		Imports [code].superdex_bot[/code] files as scenes that contain a [SuperdexBot3D]. They are imported again if one of the files that they use changes.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="base_mode" type="int" setter="" getter="" default="0">
+			Whether the first link can move. See [member SuperdexBot3D.base_mode].
+		</member>
+	</members>
+</class>

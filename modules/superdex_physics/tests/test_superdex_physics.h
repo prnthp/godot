@@ -39,6 +39,7 @@
 #include "../superdex_context.h"
 #include "../superdex_physics_server_3d.h"
 #include "../superdex_project_settings.h"
+#include "superdex_test_world.h"
 
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -52,74 +53,6 @@
 #include "tests/test_utils.h"
 
 namespace TestSuperdexPhysics {
-
-constexpr real_t STEP = 1.0 / 60.0;
-
-// A server with one active space.
-struct World {
-	SuperdexPhysicsServer3D *server = nullptr;
-	RID space;
-	LocalVector<RID> rids;
-	bool was_async = SuperdexProjectSettings::async_stepping;
-
-	explicit World(bool p_async = false) {
-		SuperdexProjectSettings::async_stepping = p_async;
-		server = memnew(SuperdexPhysicsServer3D);
-		ERR_PRINT_OFF;
-		server->init();
-		ERR_PRINT_ON;
-		space = server->space_create();
-		server->space_set_active(space, true);
-	}
-
-	~World() {
-		for (const RID &rid : rids) {
-			server->free_rid(rid);
-		}
-		server->free_rid(space);
-		server->finish();
-		memdelete(server);
-		SuperdexProjectSettings::async_stepping = was_async;
-	}
-
-	SuperdexSpace3D *get_space() const { return server->get_space(space); }
-
-	RID add_shape(RID p_shape, const Variant &p_data) {
-		server->shape_set_data(p_shape, p_data);
-		rids.push_back(p_shape);
-		return p_shape;
-	}
-	RID add_box(const Vector3 &p_size) { return add_shape(server->box_shape_create(), p_size * 0.5); }
-	RID add_sphere(real_t p_radius) { return add_shape(server->sphere_shape_create(), p_radius); }
-
-	RID add_body(PS3DE::BodyMode p_mode, RID p_shape, const Vector3 &p_position = Vector3()) {
-		const RID body = server->body_create();
-		server->body_set_mode(body, p_mode);
-		if (p_shape.is_valid()) {
-			server->body_add_shape(body, p_shape);
-		}
-		server->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), p_position));
-		server->body_set_space(body, space);
-		rids.push_back(body);
-		return body;
-	}
-	RID add_ground() { return add_body(PS3DE::BODY_MODE_STATIC, add_shape(server->world_boundary_shape_create(), Plane(0, 1, 0, 0))); }
-
-	Transform3D get_transform(RID p_body) const { return server->body_get_state(p_body, PS3DE::BODY_STATE_TRANSFORM); }
-	Vector3 get_position(RID p_body) const { return get_transform(p_body).origin; }
-	Vector3 get_velocity(RID p_body) const { return server->body_get_state(p_body, PS3DE::BODY_STATE_LINEAR_VELOCITY); }
-	Vector3 get_spin(RID p_body) const { return server->body_get_state(p_body, PS3DE::BODY_STATE_ANGULAR_VELOCITY); }
-
-	void step(int p_count = 1) {
-		for (int i = 0; i < p_count; i++) {
-			server->sync();
-			server->flush_queries();
-			server->end_sync();
-			server->step(STEP);
-			get_space()->wait_for_step();
-		}
-	}
-};
 
 TEST_CASE("[SuperdexPhysics] Server can be selected") {
 	CHECK(PhysicsServer3DManager::get_singleton()->find_server_id(SuperdexPhysicsServer3D::SERVER_NAME) != -1);

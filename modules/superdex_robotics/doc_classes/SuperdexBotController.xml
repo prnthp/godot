@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexBotController" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		One of Superdex's controllers for robots.
+	</brief_description>
+	<description>
+		Used by [member SuperdexBot3D.controllers]. Godot imports [code].superdex_controller[/code] files from SuperDex Studio as this resource.
+		- [code]BASIC_JSC_PD[/code] moves joints to positions, with a stiffness and a damping for each.
+		- [code]BASIC_OSC_PD[/code] moves a link to a transform. Needs the names of two links as [member init_arguments].
+		- [code]MOCHI_ARTICULATED_POSE[/code] replaces the settings of the robot's drive.
+		[codeblock]
+		var controller = SuperdexBotController.new()
+		controller.controller_name = "arm"
+		controller.type = "BASIC_OSC_PD"
+		controller.init_arguments = { "baseLinkName": "base", "eeLinkName": "hand" }
+		controller.parameters = {
+		    "Kp_p": 2000, "Kd_p": 100, "maxTranslationError": 0.05,
+		    "Kp_r": 50, "Kd_r": 4, "maxRotationError": 0.4,
+		}
+		$Robot.controllers = [controller] as Array[SuperdexBotController]
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="load_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Loads the settings in a [code].superdex_controller[/code] file, and sets [member type] to the one they are for.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="controller_name" type="String" setter="set_controller_name" getter="get_controller_name" default="&quot;&quot;">
+			The name for [method SuperdexBot3D.set_controller_input] and [method SuperdexBot3D.set_controller_target].
+		</member>
+		<member name="init_arguments" type="Dictionary" setter="set_init_arguments" getter="get_init_arguments" default="{}">
+			What the controller needs to know when it's created, such as the names of links. Not part of [code].superdex_controller[/code] files.
+		</member>
+		<member name="parameters" type="Dictionary" setter="set_parameters" getter="get_parameters" default="{}">
+			The settings of the controller, with the same names as in Superdex. Arrays that have a value for each joint start with six for the base if it can move.
+		</member>
+		<member name="type" type="String" setter="set_type" getter="get_type" default="&quot;BASIC_JSC_PD&quot;">
+			The type of the controller, as in Superdex.
+		</member>
+	</members>
+</class>

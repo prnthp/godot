@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexBotSensor" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A sensor to add to a robot.
+	</brief_description>
+	<description>
+		Used by [member SuperdexBot3D.sensors]. This makes it possible to measure something that the robot's file has no sensor for:
+		[codeblock]
+		var sensor = SuperdexBotSensor.new()
+		sensor.sensor_name = "touch"
+		sensor.link = "fingertip"
+		$Robot.sensors = [sensor] as Array[SuperdexBotSensor]
+		# Later on:
+		var force = $Robot.get_sensor_values("fingertip/touch")
+		[/codeblock]
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="inputs" type="PackedStringArray" setter="set_inputs" getter="get_inputs" default="PackedStringArray()">
+			The sensors that this one gets its values from, for types that change or combine them. Names start with the link, or with [code]./[/code] for the same link.
+		</member>
+		<member name="link" type="String" setter="set_link" getter="get_link" default="&quot;&quot;">
+			The name of the link that it's attached to.
+		</member>
+		<member name="parameters" type="Dictionary" setter="set_parameters" getter="get_parameters" default="{}">
+			The settings of the sensor, with the same names as in Superdex.
+		</member>
+		<member name="sensor_name" type="String" setter="set_sensor_name" getter="get_sensor_name" default="&quot;&quot;">
+			The name of the sensor, which must be unique for its [member link].
+		</member>
+		<member name="transform" type="Transform3D" setter="set_transform" getter="get_transform" default="Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)">
+			Where the sensor is, relative to its link.
+		</member>
+		<member name="type" type="String" setter="set_type" getter="get_type" default="&quot;SENSOR_LINK_CONTACT_FORCE&quot;">
+			The type of the sensor, as in Superdex. Some of them are:
+			- [code]SENSOR_LINK_CONTACT_FORCE[/code] measures the total force of contacts. Only for links that have a shape and can move.
+			- [code]SENSOR_JOINT_ENCODER[/code] measures the positions and velocities of joints.
+			- [code]SENSOR_ARTICULATED_JOINT_WRENCH[/code] measures forces and torques in all joints.
+		</member>
+	</members>
+</class>

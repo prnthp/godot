@@ -12,7 +12,7 @@
 		<method name="get_actor_paths">
 			<return type="PackedStringArray" />
 			<description>
-				Returns the paths of all actors, including links. They can be used with [method SuperdexPrefab3D.get_actor].
+				Returns the paths of all actors, including links. They can be used with [method SuperdexActorGroup3D.get_actor].
 			</description>
 		</method>
 		<method name="is_empty" qualifiers="const">

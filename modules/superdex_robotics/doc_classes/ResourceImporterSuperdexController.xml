@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ResourceImporterSuperdexController" inherits="ResourceImporter" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Imports settings of controllers from SuperDex Studio.
+	</brief_description>
+	<description>
+		Imports [code].superdex_controller[/code] files as a [SuperdexBotController]. Its [member SuperdexBotController.init_arguments] have to be set separately, since they aren't part of the file.
+	</description>
+	<tutorials>
+	</tutorials>
+</class>

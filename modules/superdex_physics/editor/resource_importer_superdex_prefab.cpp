@@ -68,25 +68,32 @@ Error ResourceImporterSuperdexPrefab::import(ResourceUID::ID p_source_id, const 
 	ERR_FAIL_COND_V(error != OK, error);
 
 	if (r_metadata != nullptr) {
-		Dictionary dependencies;
+		PackedStringArray files;
 		for (const String &file : prefab->get_source_files()) {
-			const String path = prefab->get_root_path().path_join(file);
-			if (path != p_source_file) {
-				Array state;
-				state.push_back(FileAccess::get_modified_time(path));
-				state.push_back(FileAccess::get_md5(path));
-				dependencies[path] = state;
-			}
+			files.push_back(prefab->get_root_path().path_join(file));
 		}
-		Dictionary metadata;
-		metadata["dependencies"] = dependencies;
-		*r_metadata = metadata;
+		*r_metadata = make_dependency_metadata(files, p_source_file);
 	}
 	return ResourceSaver::save(scene, p_save_path + ".scn", ResourceSaver::FLAG_COMPRESS);
 }
 
-bool ResourceImporterSuperdexPrefab::are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const {
-	const Dictionary dependencies = p_meta.get("dependencies", Dictionary());
+Dictionary ResourceImporterSuperdexPrefab::make_dependency_metadata(const PackedStringArray &p_files, const String &p_source_file) {
+	Dictionary dependencies;
+	for (const String &path : p_files) {
+		if (path != p_source_file) {
+			Array state;
+			state.push_back(FileAccess::get_modified_time(path));
+			state.push_back(FileAccess::get_md5(path));
+			dependencies[path] = state;
+		}
+	}
+	Dictionary metadata;
+	metadata["dependencies"] = dependencies;
+	return metadata;
+}
+
+bool ResourceImporterSuperdexPrefab::are_dependencies_valid(const Dictionary &p_metadata) {
+	const Dictionary dependencies = p_metadata.get("dependencies", Dictionary());
 	for (const KeyValue<Variant, Variant> &E : dependencies) {
 		const String path = E.key;
 		const Array state = E.value;
@@ -101,14 +108,19 @@ bool ResourceImporterSuperdexPrefab::are_import_settings_valid(const String &p_p
 	return true;
 }
 
+// Files that can use others, including those of the robotics module.
+static bool has_dependencies(const String &p_path) {
+	const String extension = p_path.get_extension();
+	return extension == "mochi_prefab" || extension == "superdex_prefab" || extension == "superdex_bot" || extension == "superdex_scene";
+}
+
 static void find_outdated_prefabs(EditorFileSystemDirectory *p_directory, Vector<String> &r_files) {
 	for (int i = 0; i < p_directory->get_subdir_count(); i++) {
 		find_outdated_prefabs(p_directory->get_subdir(i), r_files);
 	}
 	for (int i = 0; i < p_directory->get_file_count(); i++) {
 		const String path = p_directory->get_file_path(i);
-		const String extension = path.get_extension();
-		if ((extension == "mochi_prefab" || extension == "superdex_prefab") && FileAccess::exists(path + ".import") && !ResourceFormatImporter::get_singleton()->are_import_settings_valid(path)) {
+		if (has_dependencies(path) && FileAccess::exists(path + ".import") && !ResourceFormatImporter::get_singleton()->are_import_settings_valid(path)) {
 			r_files.push_back(path);
 		}
 	}
@@ -136,8 +148,7 @@ static void reimport_outdated_prefabs() {
 
 void ResourceImporterSuperdexPrefab::handle_reimported_files(const PackedStringArray &p_files) {
 	for (const String &file : p_files) {
-		const String extension = file.get_extension();
-		if (extension == "h5" || extension == "mochi_prefab" || extension == "superdex_prefab") {
+		if (file.get_extension() == "h5" || has_dependencies(file)) {
 			callable_mp_static(&reimport_outdated_prefabs).call_deferred();
 			return;
 		}

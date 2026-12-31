@@ -1,0 +1,35 @@
+#!/usr/bin/env python
+from misc.utility.scons_hints import *
+
+Import("env")
+Import("env_modules")
+
+env_robotics = env_modules.Clone()
+
+stage_dir = "#bin/build_deps/superdex/" + env["precision"]
+
+# The same as in the physics module.
+env_robotics.Append(CPPFLAGS=["-isystem", Dir(stage_dir + "/include").abspath])
+env_robotics.Append(
+    CPPDEFINES=[
+        ("MOCHI_DEBUG", 0),
+        ("MOCHI_USE_DOUBLE_PRECISION", int(env["precision"] == "double")),
+        ("MOCHI_PMR_ENABLE_JEMALLOC_COMPATIBILITY", 1),
+    ]
+)
+
+module_obj = []
+env_robotics.add_source_files(module_obj, "*.cpp")
+for directory in ["misc", "nodes", "objects", "resources"]:
+    env_robotics.add_source_files(module_obj, directory + "/*.cpp")
+if env.editor_build:
+    env_robotics.add_source_files(module_obj, "editor/*.cpp")
+if env["tests"]:
+    env_robotics.add_source_files(module_obj, "tests/*.cpp")
+env.modules_sources += module_obj
+
+for library in env["superdex_robotics_libraries"]:
+    source = File(stage_dir + "/lib/" + library)
+    copied = env.CommandNoCache("#bin/" + library, source, Copy("$TARGET", "$SOURCE"))
+    env.Append(LINKFLAGS=[copied[0].abspath])
+    env.Depends("#bin/godot" + env["PROGSUFFIX"], copied)

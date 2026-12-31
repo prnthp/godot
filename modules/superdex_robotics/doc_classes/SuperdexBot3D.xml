@@ -1,0 +1,186 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexBot3D" inherits="SuperdexActorGroup3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A robot that is simulated by Superdex.
+	</brief_description>
+	<description>
+		Its joints hold their pose and move to their targets, like those of a real robot with a position controller. Import a [code].superdex_bot[/code] file from SuperDex Studio and add it to a scene to use it:
+		[codeblock]
+		@onready var hand: SuperdexBot3D = $AllegroHand
+		
+		func _physics_process(_delta):
+		    # Close and open the hand's first finger.
+		    var amount = 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0)
+		    hand.set_target_position("allegro_joint_1", amount)
+		[/codeblock]
+		The node has a [SuperdexActor3D] for each link, see [method get_link]. Moving the node while the game runs doesn't move the robot.
+		How stiff the joints are depends on the [code]drive_*[/code] properties, in the same way as in SuperDex Studio. For more control, add [member controllers].
+		[b]Note:[/b] This only works if [member ProjectSettings.physics/3d/physics_engine] is Superdex.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_joint_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of joints that can move.
+			</description>
+		</method>
+		<method name="get_joint_lower_limits" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the lowest position of each joint, or [code]-inf[/code] if there's no limit.
+			</description>
+		</method>
+		<method name="get_joint_names" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of the joints that can move. All arrays with values for each joint are in this order.
+			</description>
+		</method>
+		<method name="get_joint_position" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="joint" type="String" />
+			<description>
+				Returns the position of one joint, in radians for joints that rotate and in meters for those that slide.
+			</description>
+		</method>
+		<method name="get_joint_positions" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the position of each joint, see [method get_joint_position].
+			</description>
+		</method>
+		<method name="get_joint_upper_limits" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the highest position of each joint, or [code]inf[/code] if there's no limit.
+			</description>
+		</method>
+		<method name="get_joint_velocities" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the velocity of each joint, in radians or meters per second.
+			</description>
+		</method>
+		<method name="get_link" qualifiers="const">
+			<return type="SuperdexActor3D" />
+			<param index="0" name="link" type="String" />
+			<description>
+				Returns the node of a link, or [code]null[/code] if there is no such link.
+			</description>
+		</method>
+		<method name="get_sensor_names" qualifiers="const">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of the sensors that work. These start with the name of the link, such as [code]"palm/touch"[/code].
+			</description>
+		</method>
+		<method name="get_sensor_shape" qualifiers="const">
+			<return type="PackedInt32Array" />
+			<param index="0" name="sensor" type="String" />
+			<description>
+				Returns the number of values in each dimension of a sensor's output, such as [code][2, 7][/code] for the positions and velocities of seven joints.
+			</description>
+		</method>
+		<method name="get_sensor_values" qualifiers="const">
+			<return type="PackedFloat32Array" />
+			<param index="0" name="sensor" type="String" />
+			<description>
+				Returns what a sensor measured most recently, as rows one after the other. See [method get_sensor_shape].
+				Forces are in newtons and relative to the sensor, with the Z axis of SuperDex Studio, which is the same as that of the link's node.
+			</description>
+		</method>
+		<method name="get_target_position" qualifiers="const">
+			<return type="float" />
+			<param index="0" name="joint" type="String" />
+			<description>
+				Returns the target of one joint, see [method set_target_position].
+			</description>
+		</method>
+		<method name="get_target_positions" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the target of each joint.
+			</description>
+		</method>
+		<method name="set_controller_input">
+			<return type="void" />
+			<param index="0" name="controller" type="String" />
+			<param index="1" name="input" type="PackedFloat64Array" />
+			<description>
+				Sets the input of one of the [member controllers]. For [code]BASIC_JSC_PD[/code], this is the position of each joint.
+			</description>
+		</method>
+		<method name="set_controller_target">
+			<return type="void" />
+			<param index="0" name="controller" type="String" />
+			<param index="1" name="transform" type="Transform3D" />
+			<description>
+				Sets the global transform that a controller moves its link to. Only for controllers that use a transform, such as [code]BASIC_OSC_PD[/code].
+			</description>
+		</method>
+		<method name="set_target_position">
+			<return type="void" />
+			<param index="0" name="joint" type="String" />
+			<param index="1" name="position" type="float" />
+			<description>
+				Sets the position that a joint moves to, in radians or meters.
+			</description>
+		</method>
+		<method name="set_target_positions">
+			<return type="void" />
+			<param index="0" name="positions" type="PackedFloat64Array" />
+			<description>
+				Sets the position that each joint moves to. There must be as many as there are joints.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="base_mode" type="int" setter="set_base_mode" getter="get_base_mode" enum="SuperdexBot3D.BaseMode" default="0">
+			Whether the first link can move. Changes have no effect until the robot is created again, see [method SuperdexActorGroup3D.reset].
+		</member>
+		<member name="bot" type="SuperdexBot" setter="set_bot" getter="get_bot">
+			The robot to simulate.
+		</member>
+		<member name="controllers" type="SuperdexBotController[]" setter="set_controllers" getter="get_controllers" default="[]">
+			Controllers that move joints instead of the drive. They have no effect on other joints. The order doesn't matter, and forces of controllers for the same joints are added.
+			[b]Note:[/b] Except for [code]MOCHI_ARTICULATED_POSE[/code], the forces of controllers stay the same during each substep, so high gains make robots with light links unstable. A higher [member ProjectSettings.physics/superdex_physics_3d/simulation/substeps] helps.
+		</member>
+		<member name="drive_damping_ratio" type="float" setter="set_drive_damping_ratio" getter="get_drive_damping_ratio" default="1.0">
+			How quickly joints stop to swing around their target. At [code]1.0[/code], they reach it as quickly as possible without going too far.
+		</member>
+		<member name="drive_effort_limits_enabled" type="bool" setter="set_drive_effort_limits_enabled" getter="is_drive_effort_limits_enabled" default="true">
+			If [code]true[/code], joints aren't stronger than the motors of the real robot.
+		</member>
+		<member name="drive_enabled" type="bool" setter="set_drive_enabled" getter="is_drive_enabled" default="true">
+			If [code]true[/code], joints hold their position and move to their targets. Otherwise, they move freely.
+		</member>
+		<member name="drive_frequency" type="float" setter="set_drive_frequency" getter="get_drive_frequency" default="5.0">
+			How stiff the joints are, as the frequency in hertz at which they would swing without damping. The forces depend on how heavy the parts are that a joint moves. With gravity, joints sag a bit, and less so with a higher frequency.
+		</member>
+		<member name="gravity_enabled" type="bool" setter="set_gravity_enabled" getter="is_gravity_enabled" default="true">
+			If [code]true[/code], gravity acts on the robot. Real robots often compensate for it, which is similar to turning it off.
+		</member>
+		<member name="initial_pose" type="PackedFloat64Array" setter="set_initial_pose" getter="get_initial_pose" default="PackedFloat64Array()">
+			The position of each joint at the start. If it's empty, [method SuperdexBot.get_default_pose] is used.
+		</member>
+		<member name="passive_joints" type="PackedStringArray" setter="set_passive_joints" getter="get_passive_joints" default="PackedStringArray()">
+			The names of joints that move freely, without a motor.
+		</member>
+		<member name="sensors" type="SuperdexBotSensor[]" setter="set_sensors" getter="get_sensors" default="[]">
+			Sensors to add to those that the robot has already.
+		</member>
+	</members>
+	<constants>
+		<constant name="BASE_MODE_DEFAULT" value="0" enum="BaseMode">
+			The first link can move if it does so in SuperDex Studio. This is the case for many hands.
+		</constant>
+		<constant name="BASE_MODE_FIXED" value="1" enum="BaseMode">
+			The first link stays where the node is.
+		</constant>
+		<constant name="BASE_MODE_FREE" value="2" enum="BaseMode">
+			The first link can move and fall.
+		</constant>
+	</constants>
+</class>

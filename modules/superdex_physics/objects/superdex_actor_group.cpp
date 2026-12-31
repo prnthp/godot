@@ -639,7 +639,7 @@ void SuperdexActorGroup::pre_substep(mochi::Scene *p_scene, double p_step, int p
 	_apply_changes(p_scene, p_step, p_index, p_count);
 	if (result.extension) {
 		// After the forces from above, which would replace its own.
-		result.extension->pre_substep(p_scene, p_step);
+		result.extension->pre_substep(p_scene, p_step, p_index, p_count);
 	}
 }
 

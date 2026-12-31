@@ -49,7 +49,11 @@ public:
 	virtual bool get_option_visibility(const String &p_path, const String &p_option, const HashMap<StringName, Variant> &p_options) const override { return true; }
 	virtual Error import(ResourceUID::ID p_source_id, const String &p_source_file, const String &p_save_path, const HashMap<StringName, Variant> &p_options, List<String> *r_platform_variants, List<String> *r_gen_files = nullptr, Variant *r_metadata = nullptr) override;
 	// False if nested prefabs or models have changed.
-	virtual bool are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const override;
+	virtual bool are_import_settings_valid(const String &p_path, const Dictionary &p_meta) const override { return are_dependencies_valid(p_meta); }
+
+	// For everything that is imported together with other files.
+	static Dictionary make_dependency_metadata(const PackedStringArray &p_files, const String &p_source_file);
+	static bool are_dependencies_valid(const Dictionary &p_metadata);
 
 	// The editor only notices when the files themselves change, so this looks for prefabs that use them.
 	static void handle_reimported_files(const PackedStringArray &p_files);
