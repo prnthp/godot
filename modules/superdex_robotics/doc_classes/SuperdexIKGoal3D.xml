@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexIKGoal3D" inherits="Marker3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Where a link of a robot should be.
+	</brief_description>
+	<description>
+		Tells a [SuperdexBotIK3D] where to move a link to, which is the global transform of this node. Must be a child of it.
+		Goals that can't be reached at the same time compete with each other, depending on how stiff they are.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			If [code]false[/code], it is ignored.
+		</member>
+		<member name="link" type="String" setter="set_link" getter="get_link" default="&quot;&quot;">
+			The name of the link to move.
+		</member>
+		<member name="offset" type="Transform3D" setter="set_offset" getter="get_offset" default="Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0)">
+			The part of the link that should be at the goal, relative to the link. For example, the point between the fingers of a gripper.
+		</member>
+		<member name="position_stiffness" type="float" setter="set_position_stiffness" getter="get_position_stiffness" default="100.0">
+			How important the position is, in newtons per meter. If it's [code]0[/code], only the rotation matters.
+		</member>
+		<member name="rotation_stiffness" type="float" setter="set_rotation_stiffness" getter="get_rotation_stiffness" default="1.0">
+			How important the rotation is, in newton-meters per radian. If it's [code]0[/code], only the position matters.
+		</member>
+	</members>
+</class>

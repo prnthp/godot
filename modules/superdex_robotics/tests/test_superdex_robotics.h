@@ -31,6 +31,8 @@
 #pragma once
 
 #include "../nodes/superdex_bot_3d.h"
+#include "../nodes/superdex_bot_ik_3d.h"
+#include "../nodes/superdex_ik_goal_3d.h"
 
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
@@ -299,6 +301,65 @@ TEST_CASE("[SuperdexRobotics] Controllers") {
 		world.step(300);
 		const Vector3 tip = world.group->get_state(3).transform.xform(Vector3(0.5, 0, 0));
 		CHECK(tip.distance_to(target.origin) < 0.002);
+	}
+}
+
+// Where the end of the arm is, along X and Z.
+static Vector2 get_arm_tip(const PackedFloat64Array &p_pose, double p_scale = 1.0) {
+	return (Vector2::from_angle(p_pose[0]) + Vector2::from_angle(p_pose[0] + p_pose[1])) * LENGTH * p_scale;
+}
+
+TEST_CASE("[SuperdexRobotics] Inverse kinematics") {
+	const Ref<SuperdexBot> bot = load_arm("superdex_ik");
+	World world;
+	SuperdexBotIKSolver::Limits limits;
+	limits.position_tolerance = 0.001;
+	limits.rotation_tolerance = 0.001;
+	SuperdexBotIKSolver::Goal goal;
+	goal.link = "lower";
+	goal.offset.origin = Vector3(LENGTH, 0, 0);
+	goal.position_stiffness = 100.0;
+
+	SUBCASE("Position") {
+		for (double scale : { 1.0, 2.0 }) {
+			const Ref<SuperdexBotIKSolver> solver = memnew(SuperdexBotIKSolver(bot, scale));
+			REQUIRE(solver->is_valid());
+			goal.offset.origin = Vector3(LENGTH * scale, 0, 0);
+			PackedFloat64Array pose = bot->get_default_pose();
+			for (const Vector2 &target : { Vector2(0.6, 0.3), Vector2(0.3, 0.7), Vector2(0.5, -0.2) }) {
+				goal.target.origin = Vector3(target.x, 0, target.y) * scale;
+				CHECK(solver->solve({ goal }, limits, pose));
+				CHECK(get_arm_tip(pose, scale).distance_to(target * scale) < 0.002);
+			}
+			// Too far away, so it points there.
+			goal.target.origin = Vector3(0, 0, 3.0 * scale);
+			for (int i = 0; i < 20; i++) {
+				CHECK_FALSE(solver->solve({ goal }, limits, pose));
+			}
+			CHECK(get_arm_tip(pose, scale).distance_to(Vector2(0, 2.0 * LENGTH * scale)) < 0.05 * scale);
+		}
+	}
+
+	SUBCASE("Rotation, and joints that don't matter") {
+		const Ref<SuperdexBotIKSolver> solver = memnew(SuperdexBotIKSolver(bot, 1.0));
+		PackedFloat64Array pose({ 0.1, 0.7 });
+		goal.link = "upper";
+		goal.offset = Transform3D();
+		goal.position_stiffness = 0.0;
+		goal.rotation_stiffness = 1.0;
+		goal.target.basis = Basis(Vector3(0, -1, 0), 0.9);
+		CHECK(solver->solve({ goal }, limits, pose));
+		CHECK(pose[0] == doctest::Approx(0.9).epsilon(0.005));
+		CHECK(pose[1] == 0.7);
+
+		// Goals don't stay when they are gone.
+		goal.link = "lower";
+		goal.target.basis = Basis(Vector3(0, -1, 0), 0.2);
+		CHECK(solver->solve({ goal }, limits, pose));
+		CHECK(pose[0] + pose[1] == doctest::Approx(0.2).epsilon(0.01));
+		const PackedFloat64Array before = pose;
+		CHECK(solver->solve({}, limits, pose));
+		CHECK(pose == before);
 	}
 }
 

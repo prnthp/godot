@@ -31,6 +31,8 @@
 #include "register_types.h"
 
 #include "nodes/superdex_bot_3d.h"
+#include "nodes/superdex_bot_ik_3d.h"
+#include "nodes/superdex_ik_goal_3d.h"
 #include "resources/superdex_bot.h"
 #include "resources/superdex_bot_controller.h"
 #include "resources/superdex_bot_sensor.h"
@@ -61,6 +63,8 @@ void initialize_superdex_robotics_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(SuperdexBotController);
 		GDREGISTER_CLASS(SuperdexBotSensor);
 		GDREGISTER_CLASS(SuperdexBot3D);
+		GDREGISTER_CLASS(SuperdexBotIK3D);
+		GDREGISTER_CLASS(SuperdexIKGoal3D);
 	}
 #ifdef TOOLS_ENABLED
 	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {

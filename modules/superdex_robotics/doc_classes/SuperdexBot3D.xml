@@ -7,7 +7,7 @@
 		Its joints hold their pose and move to their targets, like those of a real robot with a position controller. Import a [code].superdex_bot[/code] file from SuperDex Studio and add it to a scene to use it:
 		[codeblock]
 		@onready var hand: SuperdexBot3D = $AllegroHand
-		
+
 		func _physics_process(_delta):
 		    # Close and open the hand's first finger.
 		    var amount = 0.5 + 0.5 * sin(Time.get_ticks_msec() / 1000.0)

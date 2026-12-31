@@ -286,6 +286,25 @@ PackedInt32Array SuperdexBot3D::get_sensor_shape(const String &p_sensor) const {
 	return _get_sensor(p_sensor).shape;
 }
 
+Transform3D SuperdexBot3D::get_base_transform() const {
+	if (get_group().is_valid() && get_group()->is_ready()) {
+		// The robot itself comes before its links.
+		return get_group()->get_state(1).transform.orthonormalized();
+	}
+	LocalVector<SuperdexActorLayout> actors;
+	Transform3D base = get_global_transform().orthonormalized() * get_studio_to_godot();
+	if (has_source() && get_layout(actors) && actors.size() > 1) {
+		Transform3D local = actors[1].transform;
+		local.origin *= get_simulation_scale();
+		base *= local;
+	}
+	return base.orthonormalized();
+}
+
+real_t SuperdexBot3D::get_simulation_scale() const {
+	return Math::abs(get_global_basis().get_scale().x);
+}
+
 SuperdexActor3D *SuperdexBot3D::get_link(const String &p_link) const {
 	return has_source() ? get_actor(bot->get_loader()->get_layout_name() + "/" + p_link) : nullptr;
 }

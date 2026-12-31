@@ -130,6 +130,10 @@ public:
 	PackedFloat32Array get_sensor_values(const String &p_sensor) const;
 	PackedInt32Array get_sensor_shape(const String &p_sensor) const;
 
+	// Where the first link is, without scale.
+	Transform3D get_base_transform() const;
+	real_t get_simulation_scale() const;
+
 	SuperdexActor3D *get_link(const String &p_link) const;
 
 	virtual PackedStringArray get_configuration_warnings() const override;

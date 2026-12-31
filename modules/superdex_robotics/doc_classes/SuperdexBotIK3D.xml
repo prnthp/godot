@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexBotIK3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Moves links of a robot to goals.
+	</brief_description>
+	<description>
+		Finds a position for each joint of a robot so that its links get to where [SuperdexIKGoal3D] nodes are, and sets them as the targets of [SuperdexBot3D]. It must be a child of the robot, and the goals must be children of this node:
+		[codeblock lang=text]
+		FrankaArm (SuperdexBot3D)
+		└─ SuperdexBotIK3D
+		   └─ Hand (SuperdexIKGoal3D)
+		[/codeblock]
+		Move the goals to move the robot. Only joints between the base and links that have a goal are affected, so it's possible to use [method SuperdexBot3D.set_target_position] for others, such as those of the fingers of a robot's hand.
+		[b]Note:[/b] The robot moves there with its drive, so it can be stopped by obstacles, and gravity pulls it down a bit. Joints that are used by controllers ignore these targets.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="are_goals_reached" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if there is a pose in which all links are at their goals. The robot itself may still be on its way.
+			</description>
+		</method>
+		<method name="solve">
+			<return type="bool" />
+			<description>
+				Updates the targets now, and returns [method are_goals_reached]. This happens in every physics frame if the node is [member active].
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="active" type="bool" setter="set_active" getter="is_active" default="true">
+			If [code]true[/code], the targets are updated in every physics frame.
+		</member>
+		<member name="max_iterations" type="int" setter="set_max_iterations" getter="get_max_iterations" default="20">
+			How many steps it takes at most to get closer to the goals. If they aren't reached, it continues in the next physics frame.
+		</member>
+		<member name="position_tolerance" type="float" setter="set_position_tolerance" getter="get_position_tolerance" default="0.01">
+			The largest distance between a link and its goal at which the goal is reached.
+		</member>
+		<member name="rotation_tolerance" type="float" setter="set_rotation_tolerance" getter="get_rotation_tolerance" default="0.01">
+			The largest angle between a link and its goal at which the goal is reached, in radians.
+		</member>
+	</members>
+</class>

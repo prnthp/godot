@@ -24,7 +24,9 @@ def get_doc_classes():
         "SuperdexBot",
         "SuperdexBot3D",
         "SuperdexBotController",
+        "SuperdexBotIK3D",
         "SuperdexBotSensor",
+        "SuperdexIKGoal3D",
     ]
 
 
