@@ -5,6 +5,8 @@
 [ext_resource type="Script" path="res://common/orbit_camera.gd" id="3"]
 [ext_resource type="Script" path="res://common/drag_tool.gd" id="4"]
 [ext_resource type="Theme" path="res://common/theme.tres" id="5"]
+[ext_resource type="Script" path="res://common/statistics.gd" id="6"]
+[ext_resource type="Script" path="res://common/debug_menu.gd" id="7"]
 
 [sub_resource type="StandardMaterial3D" id="line"]
 render_priority = 1
@@ -40,6 +42,9 @@ script = ExtResource("4")
 visible = false
 cast_shadow = 0
 mesh = SubResource("line_mesh")
+
+[node name="Debugger" type="SuperdexDebugger3D" parent="."]
+draw_enabled = false
 
 [node name="Interface" type="CanvasLayer" parent="."]
 
@@ -81,14 +86,181 @@ unique_name_in_owner = true
 layout_mode = 2
 theme_override_constants/separation = 6
 
-[node name="Speed" type="Label" parent="Interface/Margin"]
-unique_name_in_owner = true
+[node name="Right" type="VBoxContainer" parent="Interface/Margin"]
+custom_minimum_size = Vector2(260, 0)
 layout_mode = 2
 size_flags_horizontal = 8
 size_flags_vertical = 0
-theme_override_colors/font_color = Color(0.72, 0.74, 0.79, 1)
-theme_override_colors/font_outline_color = Color(0.09, 0.093, 0.115, 0.7)
-theme_override_constants/outline_size = 8
+mouse_filter = 2
+theme_override_constants/separation = 8
+
+[node name="Statistics" type="PanelContainer" parent="Interface/Margin/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("6")
+
+[node name="Rows" type="GridContainer" parent="Interface/Margin/Right/Statistics"]
+layout_mode = 2
+theme_override_constants/h_separation = 18
+theme_override_constants/v_separation = 2
+columns = 2
+
+[node name="SimulatedTimeLabel" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+layout_mode = 2
+text = "Simulated time"
+
+[node name="SimulatedTime" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 0)
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "0.000 s"
+horizontal_alignment = 2
+
+[node name="FramesPerSecondLabel" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+layout_mode = 2
+text = "Render"
+
+[node name="FramesPerSecond" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 0)
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "– FPS"
+horizontal_alignment = 2
+
+[node name="StepsPerSecondLabel" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+layout_mode = 2
+text = "Physics"
+
+[node name="StepsPerSecond" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 0)
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "– SPS"
+horizontal_alignment = 2
+
+[node name="StepTimeLabel" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+layout_mode = 2
+text = "Step time"
+
+[node name="StepTime" type="Label" parent="Interface/Margin/Right/Statistics/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+custom_minimum_size = Vector2(84, 0)
+size_flags_horizontal = 3
+theme_override_colors/font_color = Color(1, 1, 1, 1)
+text = "– ms"
+horizontal_alignment = 2
+
+[node name="DebugMenu" type="PanelContainer" parent="Interface/Margin/Right"]
+unique_name_in_owner = true
+layout_mode = 2
+script = ExtResource("7")
+
+[node name="Rows" type="VBoxContainer" parent="Interface/Margin/Right/DebugMenu"]
+layout_mode = 2
+theme_override_constants/separation = 8
+
+[node name="Open" type="Button" parent="Interface/Margin/Right/DebugMenu/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "Debug view"
+
+[node name="Content" type="VBoxContainer" parent="Interface/Margin/Right/DebugMenu/Rows"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+theme_override_constants/separation = 6
+
+[node name="Draw" type="CheckBox" parent="Interface/Margin/Right/DebugMenu/Rows/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Superdex draws lines for everything that is chosen below."
+focus_mode = 0
+text = "Draw (V)"
+
+[node name="OnTop" type="CheckBox" parent="Interface/Margin/Right/DebugMenu/Rows/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+tooltip_text = "Shows the lines through everything else."
+focus_mode = 0
+text = "Draw on top"
+
+[node name="Line" type="HSeparator" parent="Interface/Margin/Right/DebugMenu/Rows/Content"]
+layout_mode = 2
+
+[node name="Choices" type="VBoxContainer" parent="Interface/Margin/Right/DebugMenu/Rows/Content"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 6
+
+[node name="Views" type="VBoxContainer" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Choices"]
+unique_name_in_owner = true
+layout_mode = 2
+theme_override_constants/separation = 2
+
+[node name="Scroll" type="ScrollContainer" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Choices"]
+unique_name_in_owner = true
+layout_mode = 2
+visible = false
+horizontal_scroll_mode = 0
+
+[node name="Features" type="VBoxContainer" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Choices/Scroll"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 0
+
+[node name="ForceLabel" type="Label" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Choices"]
+unique_name_in_owner = true
+layout_mode = 2
+
+[node name="ForceScale" type="HSlider" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Choices"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+min_value = 0.005
+max_value = 5.0
+step = 0.001
+value = 0.1
+exp_edit = true
+
+[node name="All" type="Button" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Choices"]
+unique_name_in_owner = true
+layout_mode = 2
+focus_mode = 0
+toggle_mode = true
+text = "All options"
+
+[node name="Line2" type="HSeparator" parent="Interface/Margin/Right/DebugMenu/Rows/Content"]
+layout_mode = 2
+
+[node name="Time" type="HBoxContainer" parent="Interface/Margin/Right/DebugMenu/Rows/Content"]
+layout_mode = 2
+
+[node name="Pause" type="Button" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Time"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Stops the simulation, but not the rest of the game."
+focus_mode = 0
+toggle_mode = true
+text = "Pause (P)"
+
+[node name="Step" type="Button" parent="Interface/Margin/Right/DebugMenu/Rows/Content/Time"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+tooltip_text = "Pauses and simulates one physics tick."
+focus_mode = 0
+text = "Step (.)"
 
 [node name="Help" type="Label" parent="Interface/Margin"]
 layout_mode = 2
@@ -97,7 +269,7 @@ size_flags_vertical = 8
 theme_override_colors/font_color = Color(0.72, 0.74, 0.79, 1)
 theme_override_colors/font_outline_color = Color(0.09, 0.093, 0.115, 0.7)
 theme_override_constants/outline_size = 8
-text = "Left mouse button: pull    Right: turn    Middle: move    Wheel: zoom    R: restart    [ and ]: other examples"
+text = "Left mouse button: pull    Right: turn    Middle: move    Wheel: zoom    R: restart    V: debug view    P: pause"
 
 [node name="Buttons" type="HBoxContainer" parent="Interface/Margin"]
 layout_mode = 2

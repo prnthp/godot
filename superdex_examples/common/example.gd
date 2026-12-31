@@ -43,6 +43,10 @@ extends Node3D
 
 func _enter_tree() -> void:
 	_update()
+	if not Engine.is_editor_hint():
+		%Statistics.debugger = $Debugger
+		%Statistics.substeps = substeps
+		%DebugMenu.debugger = $Debugger
 
 
 func _ready() -> void:
@@ -55,11 +59,6 @@ func _ready() -> void:
 	%Menu.pressed.connect(_open_menu)
 	%Next.pressed.connect(func(): open(1))
 	%Restart.pressed.connect(get_tree().reload_current_scene)
-
-
-func _process(_delta: float) -> void:
-	if not Engine.is_editor_hint():
-		%Speed.text = "%d frames per second" % Engine.get_frames_per_second()
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

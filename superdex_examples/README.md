@@ -52,6 +52,13 @@ Settings > Physics > Superdex Physics 3D**.
 
 ## Looking inside the simulation
 
+Every example has two panels at the top right:
+
+- The upper one shows how fast the simulation runs, like the overlay in SuperDex Studio. SPS are simulation steps per second of real time. The number is orange if the simulation is slower than real time.
+- **Debug view** chooses what Superdex draws: collision shapes, contacts, forces, targets of robots and more. The same choice is used in the next example. V turns it on and off, P pauses the simulation, and the period key simulates a single tick.
+
+`common/debug_menu.gd` and `common/statistics.gd` show how they work. In other projects:
+
 - **Debug > Visible Collision Shapes** in the editor also shows the shapes of prefabs, robots and deformable objects.
 - Add a `SuperdexDebugger3D` node to a scene to draw contacts, forces, joints and more. It can also pause, step and record the simulation. While the game runs, select the node in the Remote scene tree to change what it shows.
 - **Debugger > Monitors** shows how long Superdex takes for each physics tick.
