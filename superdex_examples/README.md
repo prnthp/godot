@@ -22,6 +22,7 @@ Then open the project with an editor that was built from this repository. The fi
 | `sdf_shapes` | `SuperdexSDFShape3D`: moving bodies with holes and hollows, such as a chain without joints |
 | `threads_and_gears` | Contacts between exact shapes: a nut on its thread, and gears that turn each other |
 | `deformables` | `SuperdexShell3D`, `SuperdexRod3D`, soft objects, pins, and deformable prefabs |
+| `attachments` | `SuperdexAttachment3D`: a towel on a line, a rope that tears, and a cable with plugs |
 | `kitchen` | `SuperdexPrefab3D`: a large prefab with articulations, and how to read and move joints |
 | `speed_cube` | A mechanism with 72 degrees of freedom, driven by joint forces and by forces on links |
 | `async_stepping` | How the frame rate stays the same when the simulation is too slow |

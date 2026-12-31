@@ -1,0 +1,284 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://common/example.tscn" id="1"]
+[ext_resource type="Script" path="res://examples/attachments.gd" id="2"]
+[ext_resource type="Material" path="res://common/materials/yellow.tres" id="3"]
+[ext_resource type="Material" path="res://common/materials/blue.tres" id="4"]
+[ext_resource type="Material" path="res://common/materials/dark.tres" id="5"]
+[ext_resource type="Material" path="res://common/materials/orange.tres" id="6"]
+[ext_resource type="Material" path="res://common/materials/metal.tres" id="7"]
+
+[sub_resource type="StandardMaterial3D" id="cloth_material"]
+cull_mode = 2
+albedo_color = Color(0.1, 0.42, 0.45, 1)
+roughness = 0.9
+
+[sub_resource type="PlaneMesh" id="cloth"]
+size = Vector2(0.4, 0.4)
+subdivide_width = 19
+subdivide_depth = 19
+orientation = 2
+material = SubResource("cloth_material")
+
+[sub_resource type="Curve3D" id="line_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, -0.33, 0, 0, 0, 0, 0, 0, 0, 0, 0.33, 0, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="rope_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -0.36, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="Curve3D" id="cable_curve"]
+_data = {
+"points": PackedVector3Array(0, 0, 0, 0.32, 0, 0, 0, 0, 0, -0.32, 0, 0, 0, 0, 0, 0.3, -0.225, 0),
+"tilts": PackedFloat32Array(0, 0)
+}
+point_count = 2
+
+[sub_resource type="BoxShape3D" id="post"]
+size = Vector3(0.03, 0.64, 0.03)
+
+[sub_resource type="BoxMesh" id="post_mesh"]
+size = Vector3(0.03, 0.64, 0.03)
+
+[sub_resource type="BoxShape3D" id="clip"]
+size = Vector3(0.012, 0.045, 0.016)
+
+[sub_resource type="BoxMesh" id="clip_mesh"]
+size = Vector3(0.012, 0.045, 0.016)
+
+[sub_resource type="BoxMesh" id="crane_mesh"]
+size = Vector3(0.08, 0.04, 0.08)
+
+[sub_resource type="BoxMesh" id="rail_mesh"]
+size = Vector3(0.42, 0.015, 0.015)
+
+[sub_resource type="SphereShape3D" id="ball"]
+radius = 0.06
+
+[sub_resource type="SphereMesh" id="ball_mesh"]
+radius = 0.06
+height = 0.12
+
+[sub_resource type="BoxShape3D" id="socket"]
+size = Vector3(0.04, 0.4, 0.12)
+
+[sub_resource type="BoxMesh" id="socket_mesh"]
+size = Vector3(0.04, 0.4, 0.12)
+
+[sub_resource type="BoxShape3D" id="plug"]
+size = Vector3(0.1, 0.05, 0.06)
+
+[sub_resource type="BoxMesh" id="plug_mesh"]
+size = Vector3(0.1, 0.05, 0.06)
+
+[node name="Attachments" type="Node3D"]
+script = ExtResource("2")
+
+[node name="Example" parent="." instance=ExtResource("1")]
+title = "Attachments"
+description = "SuperdexAttachment3D ties points of cloth, ropes and cables to bodies, to parts of robots and prefabs, or to each other. Both sides feel it, and it can let go at any time."
+camera_target = Vector3(-0.17, 0.33, 0)
+camera_distance = 2.0
+camera_yaw = 14.0
+camera_pitch = 10.0
+
+[node name="LeftPost" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.9, 0.32, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="LeftPost"]
+mesh = SubResource("post_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="LeftPost"]
+shape = SubResource("post")
+
+[node name="Line" type="SuperdexAttachment3D" parent="LeftPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.015, 0.28, 0)
+deformable = NodePath("../../Line")
+target = NodePath("..")
+
+[node name="RightPost" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.21, 0.32, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="RightPost"]
+mesh = SubResource("post_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="RightPost"]
+shape = SubResource("post")
+
+[node name="Line" type="SuperdexAttachment3D" parent="RightPost"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.015, 0.28, 0)
+deformable = NodePath("../../Line")
+target = NodePath("..")
+
+[node name="Line" type="SuperdexRod3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.555, 0.6, 0)
+curve = SubResource("line_curve")
+radius = 0.004
+segment_length = 0.02
+density = 0.03
+stretch_stiffness = 300.0
+bend_stiffness = 0.0001
+material = ExtResource("3")
+
+[node name="Towel" type="SuperdexShell3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.555, 0.37, 0)
+mesh = SubResource("cloth")
+density = 0.2
+stretch_stiffness = 200.0
+
+[node name="Clip1" type="RigidBody3D" parent="." groups=["clips"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.745, 0.585, 0)
+mass = 0.005
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Clip1"]
+mesh = SubResource("clip_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Clip1"]
+shape = SubResource("clip")
+
+[node name="Line" type="SuperdexAttachment3D" parent="Clip1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+deformable = NodePath("../../Line")
+target = NodePath("..")
+
+[node name="Towel" type="SuperdexAttachment3D" parent="Clip1"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.015, 0)
+deformable = NodePath("../../Towel")
+target = NodePath("..")
+radius = 0.022
+
+[node name="Clip2" type="RigidBody3D" parent="." groups=["clips"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.555, 0.585, 0)
+mass = 0.005
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Clip2"]
+mesh = SubResource("clip_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Clip2"]
+shape = SubResource("clip")
+
+[node name="Line" type="SuperdexAttachment3D" parent="Clip2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+deformable = NodePath("../../Line")
+target = NodePath("..")
+
+[node name="Towel" type="SuperdexAttachment3D" parent="Clip2"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.015, 0)
+deformable = NodePath("../../Towel")
+target = NodePath("..")
+radius = 0.022
+
+[node name="Clip3" type="RigidBody3D" parent="." groups=["clips"]]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.365, 0.585, 0)
+mass = 0.005
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Clip3"]
+mesh = SubResource("clip_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Clip3"]
+shape = SubResource("clip")
+
+[node name="Line" type="SuperdexAttachment3D" parent="Clip3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.015, 0)
+deformable = NodePath("../../Line")
+target = NodePath("..")
+
+[node name="Towel" type="SuperdexAttachment3D" parent="Clip3"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -0.015, 0)
+deformable = NodePath("../../Towel")
+target = NodePath("..")
+radius = 0.022
+
+[node name="Rail" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.63, 0)
+mesh = SubResource("rail_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="Crane" type="SuperdexAttachment3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.6, 0)
+deformable = NodePath("../Rope")
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Crane"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.02, 0)
+mesh = SubResource("crane_mesh")
+surface_material_override/0 = ExtResource("6")
+
+[node name="Rope" type="SuperdexRod3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.6, 0)
+curve = SubResource("rope_curve")
+radius = 0.006
+segment_length = 0.02
+density = 0.05
+bend_stiffness = 0.0002
+material = ExtResource("3")
+
+[node name="Ball" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.12, 0.18, 0)
+mass = 0.5
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Ball"]
+mesh = SubResource("ball_mesh")
+surface_material_override/0 = ExtResource("4")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Ball"]
+shape = SubResource("ball")
+
+[node name="Hook" type="SuperdexAttachment3D" parent="Ball"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.06, 0)
+deformable = NodePath("../../Rope")
+target = NodePath("..")
+
+[node name="Socket" type="StaticBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.5, 0.2, 0)
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Socket"]
+mesh = SubResource("socket_mesh")
+surface_material_override/0 = ExtResource("5")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Socket"]
+shape = SubResource("socket")
+
+[node name="Cable" type="SuperdexAttachment3D" parent="Socket"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.02, 0.05, 0)
+deformable = NodePath("../../Cable")
+target = NodePath("..")
+keep_direction = true
+
+[node name="Cable" type="SuperdexRod3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.52, 0.25, 0)
+curve = SubResource("cable_curve")
+radius = 0.007
+segment_length = 0.02
+density = 0.06
+bend_stiffness = 0.004
+twist_stiffness = 0.002
+material = ExtResource("3")
+
+[node name="Plug" type="RigidBody3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.87, 0.025, 0)
+mass = 0.15
+
+[node name="MeshInstance3D" type="MeshInstance3D" parent="Plug"]
+mesh = SubResource("plug_mesh")
+surface_material_override/0 = ExtResource("7")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="Plug"]
+shape = SubResource("plug")
+
+[node name="Cable" type="SuperdexAttachment3D" parent="Plug"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.05, 0, 0)
+deformable = NodePath("../../Cable")
+target = NodePath("..")
+keep_direction = true

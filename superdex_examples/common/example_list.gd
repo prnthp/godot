@@ -6,6 +6,7 @@ const EXAMPLES: Array[Dictionary] = [
 	{ "scene": "res://examples/sdf_shapes.tscn", "title": "SDF shapes", "module": "Physics" },
 	{ "scene": "res://examples/threads_and_gears.tscn", "title": "Threads and gears", "module": "Physics" },
 	{ "scene": "res://examples/deformables.tscn", "title": "Cloth, cables and soft objects", "module": "Physics" },
+	{ "scene": "res://examples/attachments.tscn", "title": "Attachments", "module": "Physics" },
 	{ "scene": "res://examples/kitchen.tscn", "title": "Prefabs from SuperDex Studio", "module": "Physics" },
 	{ "scene": "res://examples/speed_cube.tscn", "title": "Mechanisms", "module": "Physics" },
 	{ "scene": "res://examples/async_stepping.tscn", "title": "Async stepping", "module": "Physics" },
