@@ -257,10 +257,8 @@ real_t SuperdexModelUtils::get_sdf_cell_size(const mochi::ModelData &p_model) {
 	return (sdf.bounds.GetMax()[0] - sdf.bounds.GetMin()[0]) / (sdf.dims[0] - 1) * scale;
 }
 
-bool SuperdexModelUtils::bake_sdf(mochi::ModelData &r_model, real_t p_cell_size, int p_max_cells) {
-	// Coarse meshes have corners that an SDF would round off if the cells were as large as the triangles.
-	constexpr real_t MIN_CELLS_ACROSS = 48;
-
+bool SuperdexModelUtils::bake_sdf(mochi::ModelData &r_model, real_t p_cell_size, real_t p_relative_cell_size, int p_max_cells) {
+	ERR_FAIL_COND_V(p_cell_size <= 0.0 && p_relative_cell_size <= 0.0, false);
 	const SuperdexTriMesh surface = get_surface(r_model);
 	ERR_FAIL_COND_V_MSG(surface.indices.is_empty(), false, "Can't bake an SDF without a mesh.");
 
@@ -268,7 +266,7 @@ bool SuperdexModelUtils::bake_sdf(mochi::ModelData &r_model, real_t p_cell_size,
 	const Vector3 size = surface.get_aabb().size + Vector3(1, 1, 1) * (2.0 * params.boundaryPaddingDist);
 	real_t cell_size = p_cell_size;
 	if (cell_size <= 0.0) {
-		cell_size = MIN(surface.get_mean_edge_length() * params.resolutionDelta[0], size[size.max_axis_index()] / MIN_CELLS_ACROSS);
+		cell_size = surface.get_mean_edge_length() * p_relative_cell_size;
 	}
 	cell_size = MAX(cell_size, Math::pow(size.x * size.y * size.z / p_max_cells, (real_t)(1.0 / 3.0)));
 	params.resolutionMode = mochi::GridSdfResolutionMode::Explicit;
@@ -304,7 +302,7 @@ bool SuperdexModelUtils::bake_sdf_cached(mochi::ModelData &r_model) {
 	constexpr int MAX_CELLS = 500'000;
 	constexpr uint64_t MIN_USEC_TO_CACHE = 100'000;
 	// Increase this when the same mesh should give a different SDF.
-	constexpr int VERSION = 1;
+	constexpr int VERSION = 2;
 
 	ERR_FAIL_COND_V(!r_model.mesh.has_value(), false);
 	const auto &coordinates = r_model.mesh->coordinates;
@@ -331,7 +329,7 @@ bool SuperdexModelUtils::bake_sdf_cached(mochi::ModelData &r_model) {
 	}
 
 	const uint64_t start = OS::get_singleton()->get_ticks_usec();
-	if (!bake_sdf(r_model, 0.0, MAX_CELLS)) {
+	if (!bake_sdf(r_model, 0.0, SuperdexModel::DEFAULT_RELATIVE_CELL_SIZE, MAX_CELLS)) {
 		return false;
 	}
 	// Tests have no user folder.

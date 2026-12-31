@@ -32,15 +32,37 @@
 
 #include "editor/inspector/editor_inspector.h"
 #include "editor/plugins/editor_plugin.h"
+#include "scene/gui/box_container.h"
 
 class CollisionObject3D;
+class EditorSpinSlider;
+class OptionButton;
 
-// Adds a button to bodies that bakes every SDF that they would otherwise need to bake while the game runs.
+// Bakes every SDF that a body would otherwise need to bake while the game runs.
+class SuperdexSDFBakeControls : public VBoxContainer {
+	GDCLASS(SuperdexSDFBakeControls, VBoxContainer);
+
+	enum Unit {
+		UNIT_EDGES,
+		UNIT_METERS,
+	};
+
+	ObjectID body_id;
+	EditorSpinSlider *relative_size = nullptr;
+	EditorSpinSlider *size = nullptr;
+	OptionButton *unit = nullptr;
+
+	void _unit_selected(int p_unit);
+	void _bake_pressed();
+	void _bake(CollisionObject3D *p_body);
+
+public:
+	explicit SuperdexSDFBakeControls(const CollisionObject3D *p_body);
+};
+
+// Adds them to bodies.
 class EditorInspectorPluginSuperdexSDF : public EditorInspectorPlugin {
 	GDCLASS(EditorInspectorPluginSuperdexSDF, EditorInspectorPlugin);
-
-	void _bake_pressed(ObjectID p_body);
-	void _bake(CollisionObject3D *p_body);
 
 public:
 	virtual bool can_handle(Object *p_object) override;

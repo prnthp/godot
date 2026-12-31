@@ -39,12 +39,15 @@
 #include "editor/editor_node.h"
 #include "editor/editor_undo_redo_manager.h"
 #include "editor/file_system/editor_file_system.h"
+#include "editor/gui/editor_spin_slider.h"
 #include "editor/gui/editor_toaster.h"
 #include "scene/3d/mesh_instance_3d.h"
 #include "scene/3d/physics/collision_polygon_3d.h"
 #include "scene/3d/physics/collision_shape_3d.h"
 #include "scene/3d/physics/rigid_body_3d.h"
 #include "scene/3d/physics/static_body_3d.h"
+#include "scene/gui/label.h"
+#include "scene/gui/option_button.h"
 
 static bool is_uniform(const Vector3 &p_scale) {
 	const Vector3 scale = p_scale.abs();
@@ -77,10 +80,11 @@ static void find_mesh_faces(const Node *p_node, const Transform3D &p_to_body, Pa
 }
 
 // In its own file, because it would make the scene much larger.
-static Ref<SuperdexSDFShape3D> bake_shape(const PackedVector3Array &p_faces, const String &p_base_path) {
+static Ref<SuperdexSDFShape3D> bake_shape(const PackedVector3Array &p_faces, const String &p_base_path, real_t p_cell_size, real_t p_relative_cell_size) {
 	Ref<SuperdexModel> model;
 	model.instantiate();
-	if (model->create_from_faces(p_faces) != OK) {
+	model->set_relative_cell_size(p_relative_cell_size);
+	if (model->create_from_faces(p_faces, p_cell_size) != OK) {
 		return Ref<SuperdexSDFShape3D>();
 	}
 	String path = p_base_path + ".sdmodel";
@@ -98,7 +102,33 @@ static Ref<SuperdexSDFShape3D> bake_shape(const PackedVector3Array &p_faces, con
 	return shape;
 }
 
-void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
+// The model of a shape that has been baked before. Imported ones would lose their changes.
+static Ref<SuperdexModel> get_baked_model(const CollisionShape3D *p_node) {
+	const Ref<SuperdexSDFShape3D> shape = p_node->get_shape();
+	if (shape.is_null() || shape->get_model().is_null() || SuperdexModel::needs_baking(shape, p_node->get_transform().basis.get_scale())) {
+		return Ref<SuperdexModel>();
+	}
+	const Ref<SuperdexModel> model = shape->get_model();
+	return model->has_sdf() && !FileAccess::exists(model->get_path().get_slice("::", 0) + ".import") ? model : Ref<SuperdexModel>();
+}
+
+void SuperdexSDFBakeControls::_unit_selected(int p_unit) {
+	const bool relative = p_unit == UNIT_EDGES;
+	size->set_visible(!relative);
+	relative_size->set_visible(relative);
+}
+
+void SuperdexSDFBakeControls::_bake_pressed() {
+	CollisionObject3D *body = ObjectDB::get_instance<CollisionObject3D>(body_id);
+	if (body != nullptr && body->is_inside_tree()) {
+		_bake(body);
+	}
+}
+
+void SuperdexSDFBakeControls::_bake(CollisionObject3D *p_body) {
+	const real_t cell_size = unit->get_selected() == UNIT_METERS ? size->get_value() : 0.0;
+	const real_t relative_cell_size = relative_size->get_value();
+
 	Node *scene = EditorNode::get_singleton()->get_edited_scene();
 	if (scene == nullptr || !can_edit(p_body, scene)) {
 		return;
@@ -118,6 +148,7 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 		Ref<SuperdexSDFShape3D> result;
 	};
 	LocalVector<Job> jobs;
+	LocalVector<Ref<SuperdexModel>> baked_models;
 	bool has_shapes = false;
 	int locked = 0;
 	for (int i = 0; i < p_body->get_child_count(); i++) {
@@ -128,11 +159,18 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 		}
 		has_shapes = true;
 		Vector3 scale = node->get_transform().basis.get_scale();
-		if (!SuperdexModel::needs_baking(node->get_shape(), scale)) {
+		const Ref<SuperdexModel> baked_model = get_baked_model(node);
+		if (baked_model.is_null() && !SuperdexModel::needs_baking(node->get_shape(), scale)) {
 			continue;
 		}
 		if (!can_edit(node, scene)) {
 			locked++;
+			continue;
+		}
+		if (baked_model.is_valid()) {
+			if (!baked_models.has(baked_model)) {
+				baked_models.push_back(baked_model);
+			}
 			continue;
 		}
 		if (is_uniform(scale)) {
@@ -165,8 +203,9 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 
 	int baked = 0;
 	int failed = 0;
-	if (!jobs.is_empty()) {
-		EditorProgress progress("superdex_bake_sdf", TTR("Baking SDFs"), jobs.size());
+	LocalVector<Ref<SuperdexModel>> new_models;
+	if (!jobs.is_empty() || !baked_models.is_empty()) {
+		EditorProgress progress("superdex_bake_sdf", TTR("Baking SDFs"), jobs.size() + baked_models.size());
 		for (uint32_t i = 0; i < jobs.size(); i++) {
 			Job &job = jobs[i];
 			String name = scene_path.get_file().get_basename() + "_" + String(p_body->get_name());
@@ -174,12 +213,26 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 				name += "_" + String(job.nodes[0]->get_name());
 			}
 			progress.step(name, i);
-			job.result = bake_shape(job.faces, scene_path.get_base_dir().path_join(name.validate_filename()));
+			job.result = bake_shape(job.faces, scene_path.get_base_dir().path_join(name.validate_filename()), cell_size, relative_cell_size);
 			if (job.result.is_valid()) {
 				baked++;
 			} else {
 				failed++;
 			}
+		}
+		for (uint32_t i = 0; i < baked_models.size(); i++) {
+			progress.step(baked_models[i]->get_path().get_file(), jobs.size() + i);
+			Ref<SuperdexModel> model;
+			model.instantiate();
+			model->set_data(baked_models[i]->get_data());
+			model->set_relative_cell_size(relative_cell_size);
+			if (model->bake_sdf(cell_size) == OK) {
+				baked++;
+			} else {
+				failed++;
+				model.unref();
+			}
+			new_models.push_back(model);
 		}
 	}
 
@@ -209,6 +262,15 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 				}
 			}
 		}
+		// The files are saved together with the scene.
+		for (uint32_t i = 0; i < baked_models.size(); i++) {
+			if (new_models[i].is_valid()) {
+				for (const char *property : { "cell_size", "relative_cell_size", "data" }) {
+					undo_redo->add_do_property(baked_models[i].ptr(), property, new_models[i]->get(property));
+					undo_redo->add_undo_property(baked_models[i].ptr(), property, baked_models[i]->get(property));
+				}
+			}
+		}
 		undo_redo->commit_action();
 	}
 
@@ -216,7 +278,7 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 	if (baked > 0) {
 		toaster->popup_str(vformat(TTRN("Baked %d SDF.", "Baked %d SDFs.", baked), baked));
 	} else if (failed == 0 && locked == 0) {
-		toaster->popup_str(TTR("There is nothing to bake. The collision shapes already have an SDF or don't need one."));
+		toaster->popup_str(TTR("There is nothing to bake. The collision shapes don't need an SDF, or it was imported."));
 	}
 	if (failed > 0) {
 		toaster->popup_str(TTR("Some SDFs couldn't be baked. See the output for details."), EditorToaster::SEVERITY_ERROR);
@@ -226,11 +288,65 @@ void EditorInspectorPluginSuperdexSDF::_bake(CollisionObject3D *p_body) {
 	}
 }
 
-void EditorInspectorPluginSuperdexSDF::_bake_pressed(ObjectID p_body) {
-	CollisionObject3D *body = ObjectDB::get_instance<CollisionObject3D>(p_body);
-	if (body != nullptr && body->is_inside_tree()) {
-		_bake(body);
+SuperdexSDFBakeControls::SuperdexSDFBakeControls(const CollisionObject3D *p_body) {
+	body_id = p_body->get_instance_id();
+
+	EditorInspectorActionButton *button = memnew(EditorInspectorActionButton(TTRC("Bake SDF"), SNAME("Bake")));
+	button->set_tooltip_text(TTRC("Bakes the signed distance fields (SDFs) of the body's collision shapes, so that this doesn't happen while the game runs.\nBoxes, spheres and world boundaries don't need one. The other shapes are replaced by a SuperdexSDFShape3D, or baked again if they already are one.\nIf the body has no collision shapes, one is created from its meshes."));
+	button->connect(SceneStringName(pressed), callable_mp(this, &SuperdexSDFBakeControls::_bake_pressed));
+	add_child(button);
+
+	const auto add_row = [this](const String &p_name) {
+		HBoxContainer *row = memnew(HBoxContainer);
+		row->set_tooltip_text(TTRC("The size of the SDF's cells. Smaller cells are more accurate, but take longer to bake and to load.\nIt's either relative to the average length of the mesh's edges or in meters."));
+		add_child(row);
+		Label *label = memnew(Label(p_name));
+		label->set_h_size_flags(SIZE_EXPAND_FILL);
+		label->set_clip_text(true);
+		row->add_child(label);
+		return row;
+	};
+	HBoxContainer *size_row = add_row(TTRC("SDF Cell Size"));
+
+	relative_size = memnew(EditorSpinSlider);
+	relative_size->set_min(0.05);
+	relative_size->set_max(2.0);
+	relative_size->set_step(0.01);
+	relative_size->set_value(SuperdexModel::DEFAULT_RELATIVE_CELL_SIZE);
+	size = memnew(EditorSpinSlider);
+	size->set_min(0.0001);
+	size->set_max(1.0);
+	size->set_step(0.0001);
+	size->set_value(0.01);
+	for (EditorSpinSlider *slider : { relative_size, size }) {
+		slider->set_allow_greater(true);
+		slider->set_h_size_flags(SIZE_EXPAND_FILL);
+		slider->set_accessibility_name(TTRC("SDF Cell Size"));
+		size_row->add_child(slider);
 	}
+	unit = memnew(OptionButton);
+	unit->add_item(TTRC("x Mean Edge"), UNIT_EDGES);
+	unit->add_item(TTRC("Meters"), UNIT_METERS);
+	unit->set_accessibility_name(TTRC("SDF Cell Unit"));
+	unit->connect(SceneStringName(item_selected), callable_mp(this, &SuperdexSDFBakeControls::_unit_selected));
+	unit->set_h_size_flags(SIZE_EXPAND_FILL);
+	unit->set_clip_text(true);
+	add_row(TTRC("SDF Cell Unit"))->add_child(unit);
+
+	// Start with what was used before.
+	for (int i = 0; i < p_body->get_child_count(); i++) {
+		const CollisionShape3D *node = Object::cast_to<CollisionShape3D>(p_body->get_child(i));
+		const Ref<SuperdexModel> model = node != nullptr ? get_baked_model(node) : Ref<SuperdexModel>();
+		if (model.is_valid()) {
+			relative_size->set_value(model->get_relative_cell_size());
+			if (model->get_cell_size() > 0.0) {
+				size->set_value(model->get_cell_size());
+				unit->select(UNIT_METERS);
+			}
+			break;
+		}
+	}
+	_unit_selected(unit->get_selected());
 }
 
 bool EditorInspectorPluginSuperdexSDF::can_handle(Object *p_object) {
@@ -239,10 +355,7 @@ bool EditorInspectorPluginSuperdexSDF::can_handle(Object *p_object) {
 }
 
 void EditorInspectorPluginSuperdexSDF::parse_begin(Object *p_object) {
-	EditorInspectorActionButton *button = memnew(EditorInspectorActionButton(TTRC("Bake SDF"), SNAME("Bake")));
-	button->set_tooltip_text(TTRC("Bakes the signed distance fields (SDFs) of the body's collision shapes, so that this doesn't happen while the game runs.\nBoxes, spheres and world boundaries don't need one. The other shapes are replaced by a SuperdexSDFShape3D.\nIf the body has no collision shapes, one is created from its meshes."));
-	button->connect(SceneStringName(pressed), callable_mp(this, &EditorInspectorPluginSuperdexSDF::_bake_pressed).bind(p_object->get_instance_id()));
-	add_custom_control(button);
+	add_custom_control(memnew(SuperdexSDFBakeControls(Object::cast_to<CollisionObject3D>(p_object))));
 }
 
 SuperdexSDFBakePlugin::SuperdexSDFBakePlugin() {

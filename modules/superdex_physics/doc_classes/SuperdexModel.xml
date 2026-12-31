@@ -13,7 +13,7 @@
 			<return type="int" enum="Error" />
 			<param index="0" name="cell_size" type="float" default="0.0" />
 			<description>
-				Bakes the SDF again. If [param cell_size] is [code]0[/code], it's chosen from the size of the mesh and its triangles. Smaller cells are more accurate, but baking and loading take longer. The size is limited so that there are never more than 2 million cells.
+				Bakes the SDF again. If [param cell_size] is [code]0[/code], [member relative_cell_size] is used instead. Smaller cells are more accurate, but baking and loading take longer. The size is limited so that there are never more than 2 million cells, and at least 6 along each axis.
 			</description>
 		</method>
 		<method name="create_from_faces">
@@ -118,7 +118,10 @@
 			Bakes [member source_mesh], or the existing mesh if that's empty. This is a button in the inspector.
 		</member>
 		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="0.0">
-			The cell size for [member bake] in meters. If [code]0[/code], it's chosen automatically.
+			The cell size for [member bake] in meters. If [code]0[/code], [member relative_cell_size] is used instead. Baking with another size changes this.
+		</member>
+		<member name="relative_cell_size" type="float" setter="set_relative_cell_size" getter="get_relative_cell_size" default="0.5">
+			The cell size relative to the average length of the triangles' edges, for when no size in meters is given. Meshes with few triangles and sharp corners, such as a wedge, need smaller values, because an SDF rounds off corners by about the size of a cell.
 		</member>
 		<member name="source_mesh" type="Mesh" setter="set_source_mesh" getter="get_source_mesh">
 			The mesh for [member bake]. It isn't saved.

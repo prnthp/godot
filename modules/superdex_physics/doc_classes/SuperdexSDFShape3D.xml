@@ -6,7 +6,7 @@
 	<description>
 		A collision shape for Superdex physics that uses a signed distance field (SDF), which stores the distance to the surface of a [SuperdexModel]. Unlike [ConcavePolygonShape3D] in most physics engines, it works on moving bodies such as [RigidBody3D], and it has an inside, so that thin or fast objects don't pass through as easily.
 		Scaling the shape by the same amount along each axis keeps the baked SDF. Any other scale means that it has to be baked again when the game runs.
-		The [b]Bake SDF[/b] button in the inspector of a [RigidBody3D] or [StaticBody3D] replaces the body's collision shapes with this one, except for those that don't need an SDF, such as [BoxShape3D] and [SphereShape3D]. If the body has no collision shapes, it creates one from its meshes. The models are saved next to the scene. Changing the original shape or mesh later doesn't change them.
+		The [b]Bake SDF[/b] button in the inspector of a [RigidBody3D] or [StaticBody3D] replaces the body's collision shapes with this one, except for those that don't need an SDF, such as [BoxShape3D] and [SphereShape3D]. If the body has no collision shapes, it creates one from its meshes. The models are saved next to the scene. Changing the original shape or mesh later doesn't change them. Shapes that are already baked are baked again with the cell size that is set next to the button, except for imported models.
 		Raycasts, areas and [CharacterBody3D] use the surface of the model instead of the SDF, so they don't find it from the inside.
 		If another physics engine is in use, this behaves like a [ConcavePolygonShape3D].
 	</description>

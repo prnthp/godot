@@ -49,11 +49,15 @@ public:
 		ELEMENT_TETRAHEDRA,
 	};
 
+	// Of the average length of the triangles' edges.
+	static constexpr real_t DEFAULT_RELATIVE_CELL_SIZE = 0.5;
+
 private:
 	// The contents of a `.mochi.h5` file, so that nothing gets lost.
 	PackedByteArray data;
 	Ref<Mesh> source_mesh;
 	real_t cell_size = 0.0;
+	real_t relative_cell_size = DEFAULT_RELATIVE_CELL_SIZE;
 
 	void _bake_pressed();
 	Callable _get_bake_button() { return callable_mp(this, &SuperdexModel::_bake_pressed); }
@@ -70,7 +74,10 @@ public:
 	Ref<Mesh> get_source_mesh() const { return source_mesh; }
 	void set_cell_size(real_t p_size) { cell_size = p_size; }
 	real_t get_cell_size() const { return cell_size; }
+	void set_relative_cell_size(real_t p_size);
+	real_t get_relative_cell_size() const { return relative_cell_size; }
 
+	// These use the relative cell size if the other one is 0, and remember what they used.
 	// Triangles have Godot's winding.
 	Error create_from_faces(const PackedVector3Array &p_faces, real_t p_cell_size = 0.0);
 	Error create_from_mesh(const Ref<Mesh> &p_mesh, real_t p_cell_size = 0.0);

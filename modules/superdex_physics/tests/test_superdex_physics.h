@@ -608,6 +608,25 @@ TEST_CASE("[SuperdexPhysics] Baked models from collision shapes") {
 	REQUIRE(model->create_from_shape(capsule) == OK);
 	CHECK((model->get_aabb().size - Vector3(0.4, 1.0, 0.4)).length() < 0.01);
 
+	// Cells are half as large as the edges by default. The grid is rounded, so they can be a bit smaller.
+	const PackedVector3Array faces = model->get_surface_faces();
+	real_t edge_length = 0.0;
+	for (int i = 0; i < faces.size(); i += 3) {
+		edge_length += (faces[i].distance_to(faces[i + 1]) + faces[i + 1].distance_to(faces[i + 2]) + faces[i + 2].distance_to(faces[i])) / faces.size();
+	}
+	const auto check_cell_size = [&](real_t p_expected) {
+		CHECK(model->get_sdf_cell_size() <= p_expected * 1.001);
+		CHECK(model->get_sdf_cell_size() > p_expected * 0.8);
+	};
+	check_cell_size(edge_length * 0.5);
+	REQUIRE(model->bake_sdf(0.02) == OK);
+	check_cell_size(0.02);
+	CHECK(model->get_cell_size() == doctest::Approx(0.02));
+	model->set_relative_cell_size(0.25);
+	REQUIRE(model->bake_sdf() == OK);
+	check_cell_size(edge_length * 0.25);
+	CHECK(model->get_cell_size() == 0.0);
+
 	Ref<SuperdexSDFShape3D> shape;
 	shape.instantiate();
 	CHECK_FALSE(SuperdexModel::needs_baking(shape));

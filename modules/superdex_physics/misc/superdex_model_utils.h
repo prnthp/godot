@@ -32,6 +32,7 @@
 
 // Only include this from .cpp files, see `superdex_context.h`.
 
+#include "../resources/superdex_model.h"
 #include "../shapes/superdex_mesh_builder.h"
 
 #include <mochi_physics/mochi_physics.h>
@@ -54,9 +55,9 @@ SuperdexTriMesh get_sdf_surface(const mochi::ModelData &p_model);
 // Zero if there's no SDF.
 real_t get_sdf_cell_size(const mochi::ModelData &p_model);
 
-// If the cell size is 0, it follows from the size of the mesh and its triangles. It's never so small
+// If the cell size is 0, the relative one is used, which is a multiple of the average edge length. It's never so small
 // that there would be more cells than the maximum, because memory and baking time depend on that.
-bool bake_sdf(mochi::ModelData &r_model, real_t p_cell_size = 0.0, int p_max_cells = 2'000'000);
+bool bake_sdf(mochi::ModelData &r_model, real_t p_cell_size = 0.0, real_t p_relative_cell_size = SuperdexModel::DEFAULT_RELATIVE_CELL_SIZE, int p_max_cells = 2'000'000);
 // For shapes that are only known while the game runs. Slow results are kept on disk for the next time.
 bool bake_sdf_cached(mochi::ModelData &r_model);
 // How many SDFs were baked so far, to check that baked ones get used.

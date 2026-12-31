@@ -61,15 +61,21 @@ void SuperdexModel::set_data(const PackedByteArray &p_data) {
 	notify_property_list_changed();
 }
 
+void SuperdexModel::set_relative_cell_size(real_t p_size) {
+	ERR_FAIL_COND(p_size <= 0.0);
+	relative_cell_size = p_size;
+}
+
 Error SuperdexModel::create_from_faces(const PackedVector3Array &p_faces, real_t p_cell_size) {
 	const SuperdexTriMesh mesh = SuperdexMeshBuilder::build_from_faces(p_faces);
 	ERR_FAIL_COND_V_MSG(mesh.indices.is_empty(), ERR_INVALID_DATA, "Can't create a Superdex model without triangles.");
 	mochi::ModelData model = SuperdexModelUtils::from_mesh(mesh);
-	if (!SuperdexModelUtils::bake_sdf(model, p_cell_size)) {
+	if (!SuperdexModelUtils::bake_sdf(model, p_cell_size, relative_cell_size)) {
 		return FAILED;
 	}
 	const PackedByteArray new_data = SuperdexModelUtils::save(model);
 	ERR_FAIL_COND_V(new_data.is_empty(), FAILED);
+	cell_size = p_cell_size;
 	set_data(new_data);
 	return OK;
 }
@@ -138,9 +144,10 @@ Error SuperdexModel::save_file(const String &p_path) const {
 Error SuperdexModel::bake_sdf(real_t p_cell_size) {
 	mochi::ModelData model;
 	ERR_FAIL_COND_V(data.is_empty(), ERR_UNCONFIGURED);
-	if (!SuperdexModelUtils::load(data, model) || !SuperdexModelUtils::bake_sdf(model, p_cell_size)) {
+	if (!SuperdexModelUtils::load(data, model) || !SuperdexModelUtils::bake_sdf(model, p_cell_size, relative_cell_size)) {
 		return FAILED;
 	}
+	cell_size = p_cell_size;
 	set_data(SuperdexModelUtils::save(model));
 	return OK;
 }
@@ -234,6 +241,8 @@ void SuperdexModel::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_source_mesh"), &SuperdexModel::get_source_mesh);
 	ClassDB::bind_method(D_METHOD("set_cell_size", "size"), &SuperdexModel::set_cell_size);
 	ClassDB::bind_method(D_METHOD("get_cell_size"), &SuperdexModel::get_cell_size);
+	ClassDB::bind_method(D_METHOD("set_relative_cell_size", "size"), &SuperdexModel::set_relative_cell_size);
+	ClassDB::bind_method(D_METHOD("get_relative_cell_size"), &SuperdexModel::get_relative_cell_size);
 
 	ClassDB::bind_method(D_METHOD("create_from_faces", "faces", "cell_size"), &SuperdexModel::create_from_faces, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("create_from_mesh", "mesh", "cell_size"), &SuperdexModel::create_from_mesh, DEFVAL(0.0));
@@ -253,6 +262,7 @@ void SuperdexModel::_bind_methods() {
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "source_mesh", PROPERTY_HINT_RESOURCE_TYPE, Mesh::get_class_static(), PROPERTY_USAGE_EDITOR), "set_source_mesh", "get_source_mesh");
 	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "cell_size", PROPERTY_HINT_RANGE, "0,1,0.0001,or_greater,suffix:m"), "set_cell_size", "get_cell_size");
+	ADD_PROPERTY(PropertyInfo(Variant::FLOAT, "relative_cell_size", PROPERTY_HINT_RANGE, "0.05,2,0.01,or_greater"), "set_relative_cell_size", "get_relative_cell_size");
 	ADD_PROPERTY(PropertyInfo(Variant::CALLABLE, "bake", PROPERTY_HINT_TOOL_BUTTON, "Bake SDF,Bake", PROPERTY_USAGE_EDITOR), "", "_get_bake_button");
 	ADD_PROPERTY(PropertyInfo(Variant::PACKED_BYTE_ARRAY, "data", PROPERTY_HINT_NONE, "", PROPERTY_USAGE_NO_EDITOR | PROPERTY_USAGE_INTERNAL), "set_data", "get_data");
 

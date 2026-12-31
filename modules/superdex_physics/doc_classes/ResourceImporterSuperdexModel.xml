@@ -16,7 +16,10 @@
 			Whether to bake a signed distance field. Studio normally does this already.
 		</member>
 		<member name="sdf/cell_size" type="float" setter="" getter="" default="0.0">
-			The size of the cells in meters if the SDF is baked during import. If [code]0[/code], it's chosen automatically.
+			The size of the cells in meters if the SDF is baked during import. If [code]0[/code], [member sdf/relative_cell_size] is used instead.
+		</member>
+		<member name="sdf/relative_cell_size" type="float" setter="" getter="" default="0.5">
+			The size of the cells relative to the average length of the triangles' edges.
 		</member>
 	</members>
 </class>
