@@ -33,6 +33,7 @@
 #include "../superdex_physics_server_3d.h"
 #include "../superdex_project_settings.h"
 
+#include "servers/physics_3d/physics_server_3d_wrap_mt.h"
 #include "tests/test_macros.h"
 
 namespace TestSuperdexPhysics {
@@ -42,6 +43,8 @@ constexpr real_t STEP = 1.0 / 60.0;
 // A server with one active space.
 struct World {
 	SuperdexPhysicsServer3D *server = nullptr;
+	// What shape resources use, like in a game.
+	PhysicsServer3D *wrapper = nullptr;
 	RID space;
 	LocalVector<RID> rids;
 	bool was_async = SuperdexProjectSettings::async_stepping;
@@ -49,8 +52,9 @@ struct World {
 	explicit World(bool p_async = false) {
 		SuperdexProjectSettings::async_stepping = p_async;
 		server = memnew(SuperdexPhysicsServer3D);
+		wrapper = memnew(PhysicsServer3DWrapMT(server, false));
 		ERR_PRINT_OFF;
-		server->init();
+		wrapper->init();
 		ERR_PRINT_ON;
 		space = server->space_create();
 		server->space_set_active(space, true);
@@ -61,8 +65,8 @@ struct World {
 			server->free_rid(rid);
 		}
 		server->free_rid(space);
-		server->finish();
-		memdelete(server);
+		wrapper->finish();
+		memdelete(wrapper);
 		SuperdexProjectSettings::async_stepping = was_async;
 	}
 

@@ -32,6 +32,14 @@
 				Creates the model from a [Mesh], see [method create_from_faces].
 			</description>
 		</method>
+		<method name="create_from_shape">
+			<return type="int" enum="Error" />
+			<param index="0" name="shape" type="Shape3D" />
+			<param index="1" name="cell_size" type="float" default="0.0" />
+			<description>
+				Creates the model from the surface of a collision shape, see [method create_from_faces]. This is what Superdex physics otherwise does while the game runs, for every shape except boxes, spheres and world boundaries.
+			</description>
+		</method>
 		<method name="create_mesh" qualifiers="const">
 			<return type="ArrayMesh" />
 			<param index="0" name="material" type="Material" default="null" />

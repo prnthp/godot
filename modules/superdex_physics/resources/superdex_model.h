@@ -34,6 +34,8 @@
 #include "core/object/callable_mp.h"
 #include "scene/resources/mesh.h"
 
+class Shape3D;
+
 class SuperdexModel : public Resource {
 	GDCLASS(SuperdexModel, Resource);
 	OBJ_SAVE_TYPE(SuperdexModel);
@@ -72,6 +74,11 @@ public:
 	// Triangles have Godot's winding.
 	Error create_from_faces(const PackedVector3Array &p_faces, real_t p_cell_size = 0.0);
 	Error create_from_mesh(const Ref<Mesh> &p_mesh, real_t p_cell_size = 0.0);
+	Error create_from_shape(const Ref<Shape3D> &p_shape, real_t p_cell_size = 0.0);
+	// The surface that the simulation uses for a shape.
+	static PackedVector3Array get_shape_faces(const Ref<Shape3D> &p_shape, const Vector3 &p_scale = Vector3(1, 1, 1));
+	// True if an SDF would be baked while the game runs.
+	static bool needs_baking(const Ref<Shape3D> &p_shape, const Vector3 &p_scale = Vector3(1, 1, 1));
 	// Reads a file from SuperDex Studio, which uses Z as the up axis.
 	Error load_file(const String &p_path, bool p_convert_to_y_up = true);
 	Error save_file(const String &p_path) const;

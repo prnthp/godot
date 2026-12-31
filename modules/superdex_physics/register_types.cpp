@@ -54,6 +54,7 @@
 #include "editor/file_system/editor_file_system.h"
 #include "editor/resource_importer_superdex_model.h"
 #include "editor/resource_importer_superdex_prefab.h"
+#include "editor/superdex_sdf_bake_plugin.h"
 
 static void initialize_editor() {
 	Ref<ResourceImporterSuperdexModel> model_importer;
@@ -105,6 +106,7 @@ void initialize_superdex_physics_module(ModuleInitializationLevel p_level) {
 		GDREGISTER_CLASS(ResourceImporterSuperdexModel);
 		GDREGISTER_CLASS(ResourceImporterSuperdexPrefab);
 		EditorNode::add_init_callback(initialize_editor);
+		EditorPlugins::add_by_type<SuperdexSDFBakePlugin>();
 	}
 #endif
 }

@@ -84,6 +84,8 @@ public:
 	// For a density of 1.
 	const SuperdexMassProperties &get_mass_properties() const { return mass_properties; }
 
+	// True if creating the handle bakes an SDF, unless there is one in the cache.
+	bool needs_baking() const;
 	// Creates it on first use, which can take seconds if an SDF has to be baked. Only call this from
 	// the simulation. Null if that failed.
 	const mochi::ShapeHandle *get_handle();

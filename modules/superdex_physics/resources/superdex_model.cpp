@@ -32,10 +32,13 @@
 
 #include "../misc/superdex_conversions.h"
 #include "../misc/superdex_model_utils.h"
+#include "../shapes/superdex_shape_3d.h"
 
 #include "core/io/file_access.h"
 #include "core/object/class_db.h"
+#include "scene/resources/3d/shape_3d.h"
 #include "scene/resources/surface_tool.h"
+#include "servers/physics_3d/physics_server_3d.h"
 
 #include <mochi_physics/utils/mochi_model_utils.h>
 
@@ -80,6 +83,29 @@ Error SuperdexModel::create_from_mesh(const Ref<Mesh> &p_mesh, real_t p_cell_siz
 		}
 	}
 	return create_from_faces(faces, p_cell_size);
+}
+
+PackedVector3Array SuperdexModel::get_shape_faces(const Ref<Shape3D> &p_shape, const Vector3 &p_scale) {
+	ERR_FAIL_COND_V(p_shape.is_null(), PackedVector3Array());
+	const PhysicsServer3D *server = PhysicsServer3D::get_singleton();
+	SuperdexShape3D shape(server->shape_get_type(p_shape->get_rid()));
+	shape.set_data(server->shape_get_data(p_shape->get_rid()));
+	const Ref<SuperdexGeometry> geometry = shape.get_geometry(p_scale);
+	return geometry.is_valid() ? get_faces(geometry->get_mesh()) : PackedVector3Array();
+}
+
+bool SuperdexModel::needs_baking(const Ref<Shape3D> &p_shape, const Vector3 &p_scale) {
+	ERR_FAIL_COND_V(p_shape.is_null(), false);
+	const PhysicsServer3D *server = PhysicsServer3D::get_singleton();
+	SuperdexShape3D shape(server->shape_get_type(p_shape->get_rid()));
+	shape.set_data(server->shape_get_data(p_shape->get_rid()));
+	const Ref<SuperdexGeometry> geometry = shape.get_geometry(p_scale);
+	return geometry.is_valid() && geometry->needs_baking();
+}
+
+Error SuperdexModel::create_from_shape(const Ref<Shape3D> &p_shape, real_t p_cell_size) {
+	ERR_FAIL_COND_V(p_shape.is_null(), ERR_INVALID_PARAMETER);
+	return create_from_faces(get_shape_faces(p_shape), p_cell_size);
 }
 
 Error SuperdexModel::load_file(const String &p_path, bool p_convert_to_y_up) {
@@ -211,6 +237,7 @@ void SuperdexModel::_bind_methods() {
 
 	ClassDB::bind_method(D_METHOD("create_from_faces", "faces", "cell_size"), &SuperdexModel::create_from_faces, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("create_from_mesh", "mesh", "cell_size"), &SuperdexModel::create_from_mesh, DEFVAL(0.0));
+	ClassDB::bind_method(D_METHOD("create_from_shape", "shape", "cell_size"), &SuperdexModel::create_from_shape, DEFVAL(0.0));
 	ClassDB::bind_method(D_METHOD("load_file", "path", "convert_to_y_up"), &SuperdexModel::load_file, DEFVAL(true));
 	ClassDB::bind_method(D_METHOD("save_file", "path"), &SuperdexModel::save_file);
 	ClassDB::bind_method(D_METHOD("bake_sdf", "cell_size"), &SuperdexModel::bake_sdf, DEFVAL(0.0));

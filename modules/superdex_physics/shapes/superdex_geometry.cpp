@@ -104,6 +104,20 @@ mochi::ShapeHandle *SuperdexGeometry::_create_handle() const {
 	return memnew(mochi::ShapeHandle(new_handle));
 }
 
+bool SuperdexGeometry::needs_baking() const {
+	if (collider != COLLIDER_SDF) {
+		return false;
+	}
+	if (model_data.is_empty()) {
+		return true;
+	}
+	mochi::ModelData model;
+	ERR_FAIL_COND_V(!SuperdexModelUtils::load(model_data, model), false);
+	// Scaling the axes differently or using the surface of a volume drops the SDF.
+	const Vector3 abs_scale = scale.abs();
+	return !model.sdf.has_value() || model.mesh->nodesPerElement != 3 || !Math::is_equal_approx(abs_scale.x, abs_scale.y) || !Math::is_equal_approx(abs_scale.y, abs_scale.z);
+}
+
 const mochi::ShapeHandle *SuperdexGeometry::get_handle() {
 	MutexLock lock(handle_mutex);
 	if (handle == nullptr) {

@@ -50,7 +50,11 @@
 #include "core/os/os.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
+#include "scene/resources/3d/box_shape_3d.h"
+#include "scene/resources/3d/capsule_shape_3d.h"
 #include "scene/resources/3d/primitive_meshes.h"
+#include "scene/resources/3d/sphere_shape_3d.h"
+#include "scene/resources/3d/world_boundary_shape_3d.h"
 #include "scene/scene_string_names.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "tests/test_macros.h"
@@ -578,6 +582,51 @@ TEST_CASE("[SceneTree][SuperdexPhysics] Baked model from a Godot mesh") {
 	shape.instantiate();
 	shape->set_model(model);
 	CHECK(shape->get_enclosing_radius() == doctest::Approx(half.length()).epsilon(0.001));
+}
+
+TEST_CASE("[SuperdexPhysics] Baked models from collision shapes") {
+	World world;
+	Ref<BoxShape3D> box;
+	box.instantiate();
+	CHECK_FALSE(SuperdexModel::needs_baking(box));
+	CHECK_FALSE(SuperdexModel::needs_baking(box, Vector3(1, 2, 3)));
+	Ref<SphereShape3D> sphere;
+	sphere.instantiate();
+	CHECK_FALSE(SuperdexModel::needs_baking(sphere));
+	CHECK(SuperdexModel::needs_baking(sphere, Vector3(1, 2, 1)));
+	Ref<WorldBoundaryShape3D> boundary;
+	boundary.instantiate();
+	CHECK_FALSE(SuperdexModel::needs_baking(boundary));
+
+	Ref<CapsuleShape3D> capsule;
+	capsule.instantiate();
+	capsule->set_radius(0.2);
+	capsule->set_height(1.0);
+	REQUIRE(SuperdexModel::needs_baking(capsule));
+	Ref<SuperdexModel> model;
+	model.instantiate();
+	REQUIRE(model->create_from_shape(capsule) == OK);
+	CHECK((model->get_aabb().size - Vector3(0.4, 1.0, 0.4)).length() < 0.01);
+
+	Ref<SuperdexSDFShape3D> shape;
+	shape.instantiate();
+	CHECK_FALSE(SuperdexModel::needs_baking(shape));
+	shape->set_model(model);
+	CHECK_FALSE(SuperdexModel::needs_baking(shape));
+	CHECK_FALSE(SuperdexModel::needs_baking(shape, Vector3(2, 2, 2)));
+	CHECK(SuperdexModel::needs_baking(shape, Vector3(1, 2, 1)));
+
+	// It lands like the original, without baking anything.
+	world.add_ground();
+	const uint32_t bake_count = get_sdf_bake_count();
+	const RID baked = world.add_body(PS3DE::BODY_MODE_RIGID, shape->get_rid(), Vector3(0, 0.6, 0));
+	world.step(60);
+	CHECK(get_sdf_bake_count() == bake_count);
+	const RID original = world.add_body(PS3DE::BODY_MODE_RIGID, capsule->get_rid(), Vector3(5, 0.6, 0));
+	world.step(60);
+	CHECK(get_sdf_bake_count() == bake_count + 1);
+	CHECK(Math::abs(world.get_position(baked).y - 0.5) < 0.02);
+	CHECK(Math::abs(world.get_position(original).y - 0.5) < 0.02);
 }
 
 SuperdexActorGroup::Builder make_prefab_builder(const Ref<SuperdexPrefab> &p_prefab, const Transform3D &p_transform, real_t p_scale);
