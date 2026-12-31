@@ -88,6 +88,7 @@ mochi::Actor *SuperdexSimulation::_create_helper_actor(const Transform3D &p_tran
 	mochi::Error error;
 	mochi::Actor *actor = scene->CreateRigidActor(params, error);
 	ERR_FAIL_COND_V_MSG(!error.IsOK(), nullptr, vformat("Superdex failed to create an actor for a joint: %s", error.GetDescription()));
+	_enable_drawing(actor, false);
 	return actor;
 }
 

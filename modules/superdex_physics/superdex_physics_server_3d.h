@@ -67,9 +67,13 @@ class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 	HashSet<SuperdexSpace3D *> active_spaces;
 	bool active = true;
 	bool flushing_queries = false;
+	bool has_monitors = false;
 
 	RID _create_shape(PS3DE::ShapeType p_type);
 	void _update_area_effects();
+	void _add_monitors();
+	void _remove_monitors();
+	double _get_monitor(int p_monitor) const;
 	void _make_joint(RID p_joint, PS3DE::JointType p_type, RID p_body_a, const Transform3D &p_local_a, RID p_body_b, const Transform3D &p_local_b);
 
 public:

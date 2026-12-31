@@ -132,6 +132,7 @@ struct SuperdexStep {
 	// More than one if the simulation has to catch up.
 	int ticks = 1;
 	int substeps = 1; // Per tick.
+	bool draw_bodies = true;
 	LocalVector<RID> removed_bodies;
 	LocalVector<SuperdexBodyCommand> bodies;
 	LocalVector<RID> removed_joints;
@@ -145,6 +146,19 @@ struct SuperdexStep {
 
 // The part of a space that runs on Superdex's threads. Nothing else may touch it while a step runs.
 class SuperdexSimulation {
+public:
+	// About the last step.
+	struct Statistics {
+		// In seconds.
+		double solver_time = 0.0;
+		double simulated_time = 0.0;
+		// The most that any substep needed.
+		int solver_iterations = 0;
+		int actors = 0;
+		int constraints = 0;
+	};
+
+private:
 	struct Body;
 	struct Joint;
 
@@ -154,6 +168,9 @@ class SuperdexSimulation {
 	HashSet<uint64_t> collision_layers;
 	// Which body and shape an actor belongs to.
 	HashMap<uint64_t, Pair<Body *, int>> actor_owners;
+	// Whether Superdex's debug drawing includes bodies.
+	bool draw_bodies = true;
+	Statistics statistics;
 
 	Ref<SuperdexGeometry> anchor_geometry;
 	// Doesn't move.
@@ -169,6 +186,7 @@ class SuperdexSimulation {
 	void _apply_velocity(Body *p_body);
 	void _apply_settings(Body *p_body, const SuperdexBodyCommand &p_command);
 	void _apply_axis_locks(Body *p_body);
+	void _enable_drawing(mochi::Actor *p_actor, bool p_enable);
 	void _enable_contact(Body *p_a, Body *p_b, bool p_enable);
 	std::string _get_collision_layer(uint32_t p_layer, uint32_t p_mask);
 	void _apply_contact_filter(SuperdexSpaceObject *p_object, const LocalVector<Ref<SuperdexSpaceObject>> &p_objects);
@@ -197,6 +215,8 @@ class SuperdexSimulation {
 
 public:
 	~SuperdexSimulation();
+
+	const Statistics &get_statistics() const { return statistics; }
 
 	// Returns the state of every body that isn't resting.
 	void run(mochi::Scene *p_scene, const SuperdexStep &p_step, LocalVector<SuperdexBodyState> &r_states);

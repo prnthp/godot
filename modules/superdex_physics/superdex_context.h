@@ -30,13 +30,16 @@
 
 #pragma once
 
+#include "core/string/ustring.h"
+#include "core/templates/local_vector.h"
+
 // Superdex headers are only included from .cpp files, so that other code can use this module's
 // headers without Superdex's include paths and defines.
 namespace mochi {
 class Context;
 } // namespace mochi
 
-// Superdex allows one context per process. It owns the worker threads and creates scenes and shapes.
+// There is one context, because Superdex allows only one for each thread. It owns the worker threads and creates scenes and shapes.
 // The thread that creates it is bound to it; any other thread must be bound before using it.
 namespace SuperdexContext {
 
@@ -46,5 +49,18 @@ void destroy();
 
 // Null unless a Superdex physics server is running.
 mochi::Context *get();
+
+// SuperDex's debugger app can connect to this and pause the simulation, even in the middle of a step.
+bool is_debugger_connected();
+// Ends the connection, so that nothing waits for the debugger anymore. A new one can be made afterwards.
+void disconnect_debugger();
+
+// Something that Superdex can draw to show what happens in a scene.
+struct DebugFeature {
+	String name;
+	String description;
+};
+// In the order that Superdex uses. Empty until a Superdex physics server has been running.
+const LocalVector<DebugFeature> &get_debug_features();
 
 } // namespace SuperdexContext

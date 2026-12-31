@@ -31,9 +31,11 @@
 #pragma once
 
 #include "../nodes/superdex_articulation_3d.h"
+#include "../nodes/superdex_debugger_3d.h"
 #include "../nodes/superdex_deformable_body_3d.h"
 #include "../nodes/superdex_prefab_3d.h"
 #include "../objects/superdex_body_3d.h"
+#include "../objects/superdex_debug_drawing.h"
 #include "../objects/superdex_soft_body_3d.h"
 #include "../resources/superdex_sdf_shape_3d.h"
 #include "../superdex_context.h"
@@ -50,6 +52,7 @@
 #include "scene/resources/3d/primitive_meshes.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "tests/test_macros.h"
+#include "tests/test_tools.h"
 #include "tests/test_utils.h"
 
 namespace TestSuperdexPhysics {
@@ -1314,6 +1317,188 @@ TEST_CASE("[SceneTree][SuperdexPhysics] Deformable nodes know their points befor
 	CHECK(shell->get_point_count() == 6);
 	CHECK(shell->get_configuration_warnings().is_empty());
 	memdelete(shell);
+}
+
+TEST_CASE("[SuperdexPhysics] Pausing and simulating single ticks") {
+	World world;
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)));
+	world.step(5);
+	const double time = world.get_space()->get_statistics().simulated_time;
+	CHECK(time == doctest::Approx(5 * STEP));
+
+	world.get_space()->set_paused(true);
+	world.step(5);
+	const real_t height = world.get_position(body).y;
+	CHECK(world.get_space()->get_statistics().simulated_time == doctest::Approx(time));
+
+	world.get_space()->request_tick();
+	world.step(5);
+	CHECK(world.get_space()->get_statistics().simulated_time == doctest::Approx(time + STEP));
+	CHECK(world.get_position(body).y < height);
+
+	// It doesn't try to catch up afterwards.
+	world.get_space()->set_paused(false);
+	world.step(1);
+	CHECK(world.get_space()->get_statistics().simulated_time == doctest::Approx(time + 2 * STEP));
+	CHECK(world.get_space()->get_ticks_skipped() == 0);
+}
+
+TEST_CASE("[SuperdexPhysics] Statistics") {
+	World world;
+	world.add_ground();
+	world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(0, 0.5, 0));
+	world.step(3);
+	const SuperdexSpaceStatistics statistics = world.get_space()->get_statistics();
+	CHECK(statistics.actors == 2);
+	CHECK(statistics.constraints == 0);
+	CHECK(statistics.solver_iterations > 0);
+	CHECK(statistics.solver_time > 0.0);
+	CHECK(statistics.tick_time > statistics.solver_time);
+}
+
+static int find_debug_feature(const String &p_name) {
+	const LocalVector<SuperdexContext::DebugFeature> &features = SuperdexContext::get_debug_features();
+	for (uint32_t i = 0; i < features.size(); i++) {
+		if (features[i].name == p_name) {
+			return i;
+		}
+	}
+	return -1;
+}
+
+TEST_CASE("[SuperdexPhysics] Debug drawing") {
+	World world;
+	SuperdexSpace3D *space = world.get_space();
+	const RID body = world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(2, 2, 2)), Vector3(5, 0, 0));
+	Ref<SuperdexDebugDrawing> drawing;
+	drawing.instantiate();
+	space->add_object(drawing);
+	const auto apply = [&](const SuperdexDebugDrawing::Settings &p_settings) {
+		space->run_command([drawing, p_settings](mochi::Scene *p_scene) {
+			drawing->apply_settings(p_scene, p_settings);
+			drawing->draw(p_scene);
+		});
+	};
+	const auto get_bounds = [&]() {
+		const SuperdexDebugDrawing::Lines lines = drawing->get_lines();
+		CHECK(lines.points.size() == lines.colors.size());
+		CHECK(lines.points.size() % 2 == 0);
+		AABB bounds;
+		for (int i = 0; i < lines.points.size(); i++) {
+			if (i == 0) {
+				bounds.position = lines.points[i];
+			}
+			bounds.expand_to(lines.points[i]);
+		}
+		return bounds;
+	};
+	world.step();
+	CHECK(get_bounds() == AABB());
+
+	SuperdexDebugDrawing::Settings settings;
+	settings.enabled = true;
+	settings.features.push_back(find_debug_feature("Actor AABB World (tight fit)"));
+	REQUIRE(settings.features[0] >= 0);
+	apply(settings);
+	world.step();
+	const AABB bounds = get_bounds();
+	CHECK(bounds.position.is_equal_approx(Vector3(4, -1, -1)));
+	CHECK(bounds.size.is_equal_approx(Vector3(2, 2, 2)));
+
+	SUBCASE("Bodies can be left out") {
+		// Meshes and colliders respect that, boxes around them don't.
+		settings.features[0] = find_debug_feature("Actor Mesh");
+		REQUIRE(settings.features[0] >= 0);
+		apply(settings);
+		world.step(2);
+		CHECK(get_bounds().size.is_equal_approx(Vector3(2, 2, 2)));
+		space->set_bodies_drawn(false);
+		world.step();
+		CHECK(get_bounds() == AABB());
+		// Also if they are added later.
+		world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(2, 2, 2)), Vector3(9, 0, 0));
+		world.step(2);
+		CHECK(get_bounds() == AABB());
+		space->set_bodies_drawn(true);
+		world.step();
+		CHECK(get_bounds().size.is_equal_approx(Vector3(6, 2, 2)));
+	}
+
+	SUBCASE("Changes show up while the simulation is paused") {
+		space->set_paused(true);
+		settings.enabled = false;
+		apply(settings);
+		uint64_t waited = 0;
+		while (get_bounds() != AABB() && waited < 1000) {
+			OS::get_singleton()->delay_usec(1000);
+			waited++;
+		}
+		settings.enabled = true;
+		apply(settings);
+		waited = 0;
+		AABB current;
+		while (current == AABB() && waited < 1000) {
+			OS::get_singleton()->delay_usec(1000);
+			current = get_bounds();
+			waited++;
+		}
+		CHECK(current.is_equal_approx(bounds));
+	}
+
+	space->remove_object(drawing);
+	world.step();
+	CHECK(world.get_position(body).x == doctest::Approx(5.0));
+}
+
+TEST_CASE("[SuperdexPhysics] Planes don't report contacts themselves") {
+	World world;
+	world.add_ground();
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(0, 0.5, 0));
+	world.server->space_set_debug_contacts(world.space, 100);
+	ErrorDetector errors;
+	world.step(10);
+	CHECK_FALSE(errors.has_error);
+	CHECK(world.server->space_get_contact_count(world.space) > 0);
+	world.server->space_set_debug_contacts(world.space, 0);
+	world.step(2);
+	CHECK_FALSE(errors.has_error);
+	CHECK(world.get_position(body).y == doctest::Approx(0.5).epsilon(0.02));
+}
+
+TEST_CASE("[SceneTree][SuperdexPhysics] Debugger node") {
+	// Superdex tells what it can draw once it runs. A whole server would replace the one of the scene tree.
+	SuperdexContext::create();
+	SuperdexContext::destroy();
+	const PackedStringArray features = SuperdexDebugger3D::get_feature_list();
+	SuperdexDebugger3D *debugger = memnew(SuperdexDebugger3D);
+	int enabled = 0;
+	for (const String &feature : features) {
+		CHECK_MESSAGE(feature.is_valid_ascii_identifier(), feature);
+		CHECK_FALSE(SuperdexDebugger3D::get_feature_description(feature).is_empty());
+		bool can_revert = false;
+		CHECK(debugger->property_can_revert("features/" + feature));
+		CHECK(debugger->property_get_revert("features/" + feature) == debugger->get("features/" + feature, &can_revert));
+		enabled += debugger->is_feature_enabled(feature) ? 1 : 0;
+	}
+	// If this fails, Superdex has renamed one of the features that are enabled by default.
+	CHECK(enabled == 3);
+
+	debugger->set("features/actor_root_transform", true);
+	CHECK(debugger->is_feature_enabled("actor_root_transform"));
+	debugger->set_feature_enabled("actor_root_transform", false);
+	CHECK_FALSE(bool(debugger->get("features/actor_root_transform")));
+	ERR_PRINT_OFF;
+	debugger->set_feature_enabled("something_else", true);
+	CHECK_FALSE(debugger->is_feature_enabled("something_else"));
+
+	// Without Superdex, it doesn't do anything.
+	SceneTree::get_singleton()->get_root()->add_child(debugger);
+	debugger->step();
+	debugger->start_recording("user://recording.h5");
+	ERR_PRINT_ON;
+	CHECK_FALSE(debugger->is_recording());
+	CHECK(debugger->get_statistics().is_empty());
+	memdelete(debugger);
 }
 
 } // namespace TestSuperdexPhysics

@@ -2859,6 +2859,13 @@
 			Number of solver velocity iterations. The greater the number of iterations, the more accurate the simulation will be, at the cost of CPU performance.
 			[b]Note:[/b] This needs to be at least [code]2[/code] in order for friction to work, as friction is applied using the non-penetration impulse from the previous iteration.
 		</member>
+		<member name="physics/superdex_physics_3d/debugger/enabled" type="bool" setter="" getter="" default="false">
+			If [code]true[/code], the SuperDex Physics Debugger can connect to the running game. It's a separate app that shows everything in the simulation, and can pause it. The output tells which port it uses. Only apps on the same computer can connect. This has no effect in release builds.
+			[b]Note:[/b] If the debugger pauses the simulation, the rest of the game normally goes on. But if [member physics/superdex_physics_3d/simulation/async_stepping] is off, or if the game uses [SuperdexBotIK3D], the game freezes until the debugger continues or disconnects. [member SuperdexDebugger3D.paused] doesn't have this problem.
+		</member>
+		<member name="physics/superdex_physics_3d/debugger/port" type="int" setter="" getter="" default="7333">
+			The port that the SuperDex Physics Debugger can connect to. If it isn't free, Superdex uses another one.
+		</member>
 		<member name="physics/superdex_physics_3d/joints/world_node" type="int" setter="" getter="" default="0">
 			Which of the two bodies of a joint stands for the world if the joint only has one. Joint limits are easier to express when Node A represents the world, because they then describe how the body moves. This works the same as [member physics/jolt_physics_3d/joints/world_node]. Godot Physics always uses Node B.
 		</member>

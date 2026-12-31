@@ -50,6 +50,13 @@ Settings > Physics > Superdex Physics 3D**.
   substeps at 60 ticks per second.
 - **Max Solver Iterations:** Chains of joints lose speed if there are too few. Large piles are faster with fewer.
 
+## Looking inside the simulation
+
+- **Debug > Visible Collision Shapes** in the editor also shows the shapes of prefabs, robots and deformable objects.
+- Add a `SuperdexDebugger3D` node to a scene to draw contacts, forces, joints and more. It can also pause, step and record the simulation. While the game runs, select the node in the Remote scene tree to change what it shows.
+- **Debugger > Monitors** shows how long Superdex takes for each physics tick.
+- Turn on `physics/superdex_physics_3d/debugger/enabled` in the project settings to connect SuperDex's own debugger app, which starts with `uvx superdex-physics-debugger`.
+
 ## Licenses
 
 - `studio/studio_small_08_1k.hdr` is from [Poly Haven](https://polyhaven.com/a/studio_small_08) (CC0).

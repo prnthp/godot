@@ -43,9 +43,7 @@
 static constexpr int MAX_LINEAR_SOLVER_ITERATIONS = 1000;
 
 SuperdexSpace3D::~SuperdexSpace3D() {
-	if (stepping) {
-		step_finished.wait();
-	}
+	_wait_before_closing();
 	for (const Ref<SuperdexSpaceObject> &object : objects) {
 		object->exit_space();
 	}
@@ -59,6 +57,29 @@ SuperdexSpace3D::~SuperdexSpace3D() {
 	if (scene != nullptr && SuperdexContext::get() != nullptr) {
 		SuperdexContext::get()->DestroyAsyncScene(scene);
 	}
+}
+
+void SuperdexSpace3D::_wait_before_closing() {
+	if (!stepping) {
+		return;
+	}
+	// The debugger can pause the simulation in the middle of a step. Nobody could resume it if the game
+	// waited for that while it closes.
+	constexpr uint64_t DEBUGGER_TIMEOUT = 2'000'000;
+	const uint64_t start = OS::get_singleton()->get_ticks_usec();
+	while (SuperdexContext::is_debugger_connected()) {
+		if (step_finished.try_wait()) {
+			stepping = false;
+			return;
+		}
+		if (OS::get_singleton()->get_ticks_usec() - start > DEBUGGER_TIMEOUT) {
+			SuperdexContext::disconnect_debugger();
+			break;
+		}
+		OS::get_singleton()->delay_usec(1000);
+	}
+	step_finished.wait();
+	stepping = false;
 }
 
 void SuperdexSpace3D::set_param(PS3DE::AreaParameter p_param, const Variant &p_value) {
@@ -178,6 +199,14 @@ void SuperdexSpace3D::_apply_results() {
 	stepping = false;
 	steps_finished++;
 	last_step = step_data.tick_duration;
+	const SuperdexSimulation::Statistics &simulated = simulation.get_statistics();
+	statistics.tick_time = tick_cost;
+	statistics.solver_time = simulated.solver_time / step_data.ticks;
+	statistics.simulated_time = simulated.simulated_time;
+	statistics.solver_iterations = simulated.solver_iterations;
+	statistics.actors = simulated.actors;
+	statistics.constraints = simulated.constraints;
+	statistics.skipped_ticks = ticks_skipped;
 
 	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
 		object->apply_results();
@@ -233,14 +262,34 @@ void SuperdexSpace3D::sync() {
 	}
 }
 
+void SuperdexSpace3D::run_command(const std::function<void(mochi::Scene *)> &p_command) {
+	if (scene != nullptr) {
+		scene->QueueCommand(p_command);
+	} else {
+		callbacks.push_back(p_command);
+	}
+}
+
 void SuperdexSpace3D::step(double p_step) {
 	if (p_step <= 0.0) {
 		return;
 	}
-	ticks_since_step++;
+	const bool is_single_tick = paused.is_set();
+	if (!is_single_tick) {
+		ticks_since_step++;
+	}
 	sync();
 	if (stepping) {
 		return;
+	}
+	if (is_single_tick) {
+		if (requested_ticks.get() == 0) {
+			return;
+		}
+		requested_ticks.decrement();
+		ticks_since_step = 1;
+	} else {
+		requested_ticks.set(0);
 	}
 
 	if (scene == nullptr) {
@@ -259,6 +308,7 @@ void SuperdexSpace3D::step(double p_step) {
 	step_data.ticks = MIN(ticks_since_step, (int)CLAMP(affordable_ticks, 1.0, MAX_TICKS));
 	ticks_skipped += ticks_since_step - step_data.ticks;
 	step_data.substeps = SuperdexProjectSettings::substeps;
+	step_data.draw_bodies = !bodies_not_drawn.is_set();
 	step_data.removed_bodies = removed_bodies;
 	removed_bodies.clear();
 	step_data.removed_joints = removed_joints;

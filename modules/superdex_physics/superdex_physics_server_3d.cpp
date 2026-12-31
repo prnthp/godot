@@ -37,6 +37,9 @@
 #include "shapes/superdex_shape_3d.h"
 #include "superdex_context.h"
 
+#include "core/config/engine.h"
+#include "core/object/callable_mp.h"
+
 #include "modules/jolt_physics/jolt_physics_server_3d.h"
 
 SuperdexPhysicsServer3D::SuperdexPhysicsServer3D(bool p_on_separate_thread) {
@@ -1159,6 +1162,87 @@ void SuperdexPhysicsServer3D::init() {
 	query_server->init();
 
 	SuperdexContext::create();
+	_add_monitors();
+}
+
+enum Monitor {
+	MONITOR_TICK_TIME,
+	MONITOR_SOLVER_TIME,
+	MONITOR_SOLVER_ITERATIONS,
+	MONITOR_ACTORS,
+	MONITOR_CONSTRAINTS,
+	MONITOR_SKIPPED_TICKS,
+	MONITOR_MAX,
+};
+
+// Shown in the debugger of the editor. Godot's own monitors can't tell how long Superdex takes, because it
+// doesn't run on the thread that they measure.
+static const char *monitor_names[MONITOR_MAX] = {
+	"superdex/time_per_tick",
+	"superdex/solver_time_per_tick",
+	"superdex/solver_iterations",
+	"superdex/actors",
+	"superdex/constraints",
+	"superdex/skipped_ticks",
+};
+
+void SuperdexPhysicsServer3D::_add_monitors() {
+	constexpr int MONITOR_TYPE_QUANTITY = 0;
+	constexpr int MONITOR_TYPE_TIME = 2;
+
+	if (Engine::get_singleton()->is_editor_hint() || !Engine::get_singleton()->has_singleton("Performance")) {
+		return;
+	}
+	Object *performance = Engine::get_singleton()->get_singleton_object("Performance");
+	if (performance->call("has_custom_monitor", monitor_names[0])) {
+		return;
+	}
+	for (int i = 0; i < MONITOR_MAX; i++) {
+		const bool is_time = i == MONITOR_TICK_TIME || i == MONITOR_SOLVER_TIME;
+		performance->call("add_custom_monitor", monitor_names[i], callable_mp(this, &SuperdexPhysicsServer3D::_get_monitor), Array{ i }, is_time ? MONITOR_TYPE_TIME : MONITOR_TYPE_QUANTITY);
+	}
+	has_monitors = true;
+}
+
+void SuperdexPhysicsServer3D::_remove_monitors() {
+	if (!has_monitors) {
+		return;
+	}
+	has_monitors = false;
+	if (Engine::get_singleton()->has_singleton("Performance")) {
+		Object *performance = Engine::get_singleton()->get_singleton_object("Performance");
+		for (const char *name : monitor_names) {
+			performance->call("remove_custom_monitor", name);
+		}
+	}
+}
+
+double SuperdexPhysicsServer3D::_get_monitor(int p_monitor) const {
+	double value = 0.0;
+	for (const SuperdexSpace3D *space : active_spaces) {
+		const SuperdexSpaceStatistics &statistics = space->get_statistics();
+		switch (p_monitor) {
+			case MONITOR_TICK_TIME: {
+				value += statistics.tick_time;
+			} break;
+			case MONITOR_SOLVER_TIME: {
+				value += statistics.solver_time;
+			} break;
+			case MONITOR_SOLVER_ITERATIONS: {
+				value = MAX(value, statistics.solver_iterations);
+			} break;
+			case MONITOR_ACTORS: {
+				value += statistics.actors;
+			} break;
+			case MONITOR_CONSTRAINTS: {
+				value += statistics.constraints;
+			} break;
+			case MONITOR_SKIPPED_TICKS: {
+				value += statistics.skipped_ticks;
+			} break;
+		}
+	}
+	return value;
 }
 
 void SuperdexPhysicsServer3D::sync() {
@@ -1203,6 +1287,11 @@ void SuperdexPhysicsServer3D::step(real_t p_step) {
 }
 
 void SuperdexPhysicsServer3D::finish() {
+	_remove_monitors();
+	if (SuperdexContext::is_debugger_connected()) {
+		// It may have paused a step that would never end.
+		SuperdexContext::disconnect_debugger();
+	}
 	for (SuperdexSpace3D *space : active_spaces) {
 		space->wait_for_step();
 	}

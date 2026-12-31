@@ -32,6 +32,7 @@
 
 #include "../misc/superdex_model_utils.h"
 #include "../superdex_physics_server_3d.h"
+#include "superdex_debugger_3d.h"
 
 #include "core/config/engine.h"
 #include "core/object/callable_mp.h"
@@ -119,6 +120,7 @@ void SuperdexDeformableBody3D::_create() {
 	SuperdexSpace3D *superdex_space = SuperdexPhysicsServer3D::get_singleton()->get_space(space);
 	ERR_FAIL_NULL(superdex_space);
 	superdex_space->add_object(group);
+	SuperdexDebugger3D::show_collisions(this);
 }
 
 void SuperdexDeformableBody3D::_destroy() {

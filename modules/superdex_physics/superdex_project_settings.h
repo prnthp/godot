@@ -49,6 +49,10 @@ public:
 	// Which body stands for the world if a joint only has one.
 	inline static int joint_world_node = JOINT_WORLD_NODE_A;
 
+	// Whether SuperDex's debugger app can connect to the running game, and the first port to try.
+	inline static bool debugger_enabled = false;
+	inline static int debugger_port = 7333;
+
 	static void register_settings();
 	static void read_settings();
 };

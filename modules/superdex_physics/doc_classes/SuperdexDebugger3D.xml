@@ -1,0 +1,105 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexDebugger3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Shows what Superdex does while the game runs, and can pause and record the simulation.
+	</brief_description>
+	<description>
+		Lets Superdex draw the shapes, contacts, forces and joints that it simulates. Add it anywhere in a scene and choose what it draws in the inspector. This also works while the game runs, by selecting the node in the Remote scene tree. It draws everything in the same [World3D], no matter where the node is.
+		The options are the same as in the other SuperDex tools. They come from Superdex itself, see [method get_feature_list]. For example, [code]actor_active_contact_forces[/code] shows the force on each contact point, [code]articulated_target_pose[/code] shows where the controllers of a robot try to move it, and [code]island_aabb_world_tight_fit[/code] shows which objects are solved together. In a script, use [method set_feature_enabled]:
+		[codeblock]
+		var debugger = SuperdexDebugger3D.new()
+		debugger.set_feature_enabled("actor_root_transform", true)
+		add_child(debugger)
+		[/codeblock]
+		There can only be one of these nodes in each [World3D]. It only works if Superdex is selected as the 3D physics engine in the project settings.
+		To see only the shapes of prefabs and robots, [b]Visible Collision Shapes[/b] in the editor's [b]Debug[/b] menu is enough. It doesn't need this node.
+		To see how long the simulation takes, look at the "Superdex" monitors in the editor's debugger. SuperDex's own debugger app can connect to the game as well, see [member ProjectSettings.physics/superdex_physics_3d/debugger/enabled].
+		[b]Note:[/b] Drawing many large meshes is slow. If the simulation becomes too slow, turn off [code]actor_mesh[/code].
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_feature_description" qualifiers="static">
+			<return type="String" />
+			<param index="0" name="feature" type="String" />
+			<description>
+				Returns Superdex's explanation of what a feature draws, or an empty string if it doesn't exist.
+			</description>
+		</method>
+		<method name="get_feature_list" qualifiers="static">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the names of everything that Superdex can draw. It's empty if another physics engine is selected.
+			</description>
+		</method>
+		<method name="get_statistics" qualifiers="const">
+			<return type="Dictionary" />
+			<description>
+				Returns information about the last step of the simulation. It's empty while the game doesn't run. The keys are:
+				- [code]time_per_tick[/code]: How long Superdex took for one physics tick, in seconds. If this is more than the duration of a tick, the simulation is too slow for real time.
+				- [code]solver_time_per_tick[/code]: How much of that the solver needed.
+				- [code]solver_iterations[/code]: The most iterations that any substep needed, see [member ProjectSettings.physics/superdex_physics_3d/simulation/max_solver_iterations].
+				- [code]simulated_time[/code]: How much time was simulated since the start, in seconds.
+				- [code]skipped_ticks[/code]: How many physics ticks were left out because the simulation was too slow.
+				- [code]actors[/code]: The number of actors. Each body, link and deformable object is at least one.
+				- [code]constraints[/code]: The number of constraints, for example joints and limits.
+			</description>
+		</method>
+		<method name="is_feature_enabled" qualifiers="const">
+			<return type="bool" />
+			<param index="0" name="feature" type="String" />
+			<description>
+				Returns [code]true[/code] if a feature is drawn.
+			</description>
+		</method>
+		<method name="is_recording" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] after [method start_recording], unless the file couldn't be created.
+			</description>
+		</method>
+		<method name="set_feature_enabled">
+			<return type="void" />
+			<param index="0" name="feature" type="String" />
+			<param index="1" name="enabled" type="bool" />
+			<description>
+				Chooses whether a feature is drawn. This is the same as changing it in the inspector.
+			</description>
+		</method>
+		<method name="start_recording">
+			<return type="void" />
+			<param index="0" name="path" type="String" />
+			<param index="1" name="all_data" type="bool" default="false" />
+			<description>
+				Starts to write each step of the simulation to an HDF5 file. If there's already a recording, it ends. Missing folders are created, and an existing file is replaced. SuperDex's files usually end with [code].recording.h5[/code]. The path can start with [code]user://[/code].
+				By default, the file contains the meshes, movements and targets of everything that can move. If [param all_data] is [code]true[/code], it also contains static objects, contacts and distances, which can take hundreds of megabytes per second.
+			</description>
+		</method>
+		<method name="step">
+			<return type="void" />
+			<description>
+				Pauses the simulation and simulates exactly one physics tick, with all of its substeps. Call it again for the next one.
+			</description>
+		</method>
+		<method name="stop_recording">
+			<return type="void" />
+			<description>
+				Ends the recording and closes the file. This also happens when the node leaves the scene tree.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="draw_enabled" type="bool" setter="set_draw_enabled" getter="is_draw_enabled" default="true">
+			If [code]false[/code], nothing is drawn, which also saves the time that it takes. Hiding the node does the same.
+		</member>
+		<member name="draw_on_top" type="bool" setter="set_draw_on_top" getter="is_draw_on_top" default="true">
+			If [code]true[/code], the lines are visible through everything else.
+		</member>
+		<member name="line_scale" type="float" setter="set_line_scale" getter="get_line_scale" default="1.0">
+			Makes all lines longer or shorter. Contact forces are 20 meters long for each newton, so they need a small value such as [code]0.005[/code]. It also affects the lines of meshes and boxes, so use it with those turned off.
+		</member>
+		<member name="paused" type="bool" setter="set_paused" getter="is_paused" default="false">
+			If [code]true[/code], Superdex doesn't simulate anything, but the rest of the game goes on. Use [method step] to go forward one tick at a time.
+		</member>
+	</members>
+</class>

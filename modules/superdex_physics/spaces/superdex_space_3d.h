@@ -42,6 +42,19 @@ class PhysicsServer3D;
 class SuperdexBody3D;
 class SuperdexJoint3D;
 
+// How the simulation is doing. Times are in seconds.
+struct SuperdexSpaceStatistics {
+	// How long the last step took for each physics tick, and how much of that is spent in the solver.
+	double tick_time = 0.0;
+	double solver_time = 0.0;
+	double simulated_time = 0.0;
+	int solver_iterations = 0;
+	int actors = 0;
+	int constraints = 0;
+	// Ticks that the simulation was too slow for.
+	uint64_t skipped_ticks = 0;
+};
+
 // A Godot physics space, simulated by one Superdex scene.
 //
 // Every physics tick sends the changes since the last step to the simulation, which steps on one of
@@ -69,6 +82,12 @@ class SuperdexSpace3D {
 	uint64_t ticks_skipped = 0;
 	// How long the simulation took for one tick, in seconds.
 	double tick_cost = 0.0;
+	SuperdexSpaceStatistics statistics;
+
+	// Changed on the main thread.
+	SafeFlag paused;
+	SafeNumeric<int> requested_ticks;
+	SafeFlag bodies_not_drawn;
 
 	Vector3 gravity_direction = Vector3(0, -1, 0);
 	real_t gravity = 9.8;
@@ -95,6 +114,7 @@ class SuperdexSpace3D {
 	LocalVector<Ref<SuperdexSpaceObject>> new_objects;
 	LocalVector<Ref<SuperdexSpaceObject>> removed_objects;
 
+	void _wait_before_closing();
 	void _apply_results();
 
 public:
@@ -131,6 +151,18 @@ public:
 	// Runs a function on the simulation's thread at the start of the next step.
 	void queue_callback(const std::function<void(mochi::Scene *)> &p_callback) { callbacks.push_back(p_callback); }
 
+	// Runs a function on the simulation's thread as soon as possible, but not during a step. It may never run
+	// if the space is freed before that.
+	void run_command(const std::function<void(mochi::Scene *)> &p_command);
+
+	// Only stops the simulation. Can be called on any thread.
+	void set_paused(bool p_paused) { paused.set_to(p_paused); }
+	bool is_paused() const { return paused.is_set(); }
+	// Simulates one tick even though it's paused.
+	void request_tick() { requested_ticks.increment(); }
+	// Whether Superdex's own debug drawing includes Godot's bodies.
+	void set_bodies_drawn(bool p_drawn) { bodies_not_drawn.set_to(!p_drawn); }
+
 	void step(double p_step);
 	// Copies the results of the last step if it finished.
 	void sync();
@@ -142,4 +174,5 @@ public:
 	uint64_t get_steps_finished() const { return steps_finished; }
 	// Ticks that the simulation was too slow for.
 	uint64_t get_ticks_skipped() const { return ticks_skipped; }
+	const SuperdexSpaceStatistics &get_statistics() const { return statistics; }
 };

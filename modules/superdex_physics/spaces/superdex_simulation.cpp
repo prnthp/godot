@@ -204,7 +204,16 @@ void SuperdexSimulation::_create_actors(Body *p_body, const SuperdexBodyCommand 
 	}
 	for (uint32_t i = 0; i < p_body->actors.size(); i++) {
 		actor_owners.insert(p_body->actors[i]->GetHandle().value, { p_body, p_body->shape_indices[i] });
+		if (!draw_bodies) {
+			_enable_drawing(p_body->actors[i], false);
+		}
 	}
+}
+
+void SuperdexSimulation::_enable_drawing(mochi::Actor *p_actor, bool p_enable) {
+	mochi::Error error;
+	scene->GetDebugDraw().EnableActor(p_actor->GetHandle(), p_enable, error);
+	ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Superdex failed to change what's drawn of an actor: %s", error.GetDescription()));
 }
 
 void SuperdexSimulation::_apply_transform(Body *p_body) {
@@ -564,7 +573,14 @@ void SuperdexSimulation::_apply_contact_queries(Body *p_body, int p_max_contacts
 	p_body->max_contacts = p_max_contacts;
 	for (uint32_t i = 0; i < p_body->actors.size(); i++) {
 		if (p_max_contacts == 0) {
-			p_body->actors[i]->CancelQuery(p_body->contact_queries[i]);
+			if (p_body->contact_queries[i].IsValid()) {
+				p_body->actors[i]->CancelQuery(p_body->contact_queries[i]);
+			}
+			continue;
+		}
+		if (!p_body->actors[i]->IsQuerySupported(mochi::QueryType::ContactPoints)) {
+			// Infinite planes have no surface to sample. What touches them reports the contact anyway.
+			p_body->contact_queries.push_back(mochi::QueryHandle());
 			continue;
 		}
 		mochi::Error error;
@@ -696,6 +712,17 @@ void SuperdexSimulation::_read_state(Body *p_body, double p_duration, double p_t
 void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, LocalVector<SuperdexBodyState> &r_states) {
 	scene = p_scene;
 	const bool had_world_anchor = world_anchor != nullptr;
+	statistics.solver_time = 0.0;
+	statistics.solver_iterations = 0;
+
+	if (draw_bodies != p_step.draw_bodies) {
+		draw_bodies = p_step.draw_bodies;
+		for (const KeyValue<RID, Body *> &E : bodies) {
+			for (mochi::Actor *actor : E.value->actors) {
+				_enable_drawing(actor, draw_bodies);
+			}
+		}
+	}
 
 	for (const RID &rid : p_step.removed_joints) {
 		Joint **joint = joints.getptr(rid);
@@ -766,11 +793,17 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 			}
 		}
 		scene->Step(substep);
+		statistics.solver_time += scene->GetPerformanceStats().solveStepDurationSec;
+		statistics.solver_iterations = MAX(statistics.solver_iterations, scene->GetSolverStats().maxNonLinearIters);
 	}
 
 	for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
 		object->post_step(scene, p_step.tick_duration * p_step.ticks);
 	}
+
+	statistics.simulated_time = scene->GetTotalSimulationTime();
+	statistics.actors = scene->GetNumActors();
+	statistics.constraints = scene->GetNumConstraints();
 
 	r_states.clear();
 	for (const KeyValue<RID, Body *> &E : bodies) {

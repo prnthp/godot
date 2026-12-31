@@ -31,14 +31,54 @@
 #include "superdex_context.h"
 
 #include "misc/superdex_shape_owner.h"
+#include "superdex_project_settings.h"
 
+#include "core/config/engine.h"
 #include "core/error/error_macros.h"
 #include "core/string/print_string.h"
 #include "core/variant/variant.h"
 
+#include <mochi_core/utils/coordinate_space.h>
 #include <mochi_physics/mochi_physics.h>
 
+#include <string>
+
 static mochi::Context *context = nullptr;
+
+static LocalVector<SuperdexContext::DebugFeature> debug_features;
+
+static void read_debug_features() {
+	if (!debug_features.is_empty()) {
+		return;
+	}
+	// They are the same for all scenes, but only a scene can list them.
+	mochi::Scene *scene = context->CreateScene("Godot debug features");
+	ERR_FAIL_NULL(scene);
+	const mochi::DebugDraw &debug_draw = scene->GetDebugDraw();
+	for (int i = 0; i < debug_draw.GetNumFeatures(); i++) {
+		const std::string name(debug_draw.GetFeatureName(i));
+		const std::string description(debug_draw.GetFeatureDescription(i));
+		debug_features.push_back({ String::utf8(name.c_str()), String::utf8(description.c_str()) });
+	}
+	context->DestroyScene(scene);
+}
+
+static void start_debugger() {
+#ifdef DEBUG_ENABLED
+	// The editor has a physics server too, but nothing to debug.
+	if (!SuperdexProjectSettings::debugger_enabled || Engine::get_singleton()->is_editor_hint()) {
+		return;
+	}
+	mochi::DebugServer &server = context->GetDebugServer();
+	server.SetCoordinateSpace(mochi::CoordinateSpace(mochi::CoordinateSpaceAxes::RUB, 1.0));
+	server.Start(SuperdexProjectSettings::debugger_port);
+	if (server.GetPort() != 0) {
+		print_line(vformat("Superdex: The physics debugger can connect to port %d.", server.GetPort()));
+	} else {
+		WARN_PRINT("Superdex couldn't open a port for its physics debugger.");
+	}
+#endif
+}
 
 // Can be called from Superdex's worker threads.
 static void log_callback(mochi::LogChannel p_channel, const char *p_message, const char *p_file, int p_line) {
@@ -64,12 +104,15 @@ bool SuperdexContext::create() {
 	context = mochi::CreateContext();
 	ERR_FAIL_NULL_V_MSG(context, false, "Failed to create the Superdex context.");
 
+	read_debug_features();
+	start_debugger();
 	print_verbose(vformat("Superdex: Created context with %d threads.", context->GetNumThreads()));
 	return true;
 }
 
 void SuperdexContext::destroy() {
 	if (context != nullptr) {
+		context->GetDebugServer().Stop();
 		SuperdexShapeOwner::release_all_shapes();
 		mochi::DestroyContext(context);
 		context = nullptr;
@@ -79,4 +122,19 @@ void SuperdexContext::destroy() {
 
 mochi::Context *SuperdexContext::get() {
 	return context;
+}
+
+bool SuperdexContext::is_debugger_connected() {
+	return context != nullptr && context->GetDebugServer().HasConnection();
+}
+
+void SuperdexContext::disconnect_debugger() {
+	if (context != nullptr) {
+		context->GetDebugServer().Stop();
+		start_debugger();
+	}
+}
+
+const LocalVector<SuperdexContext::DebugFeature> &SuperdexContext::get_debug_features() {
+	return debug_features;
 }

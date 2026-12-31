@@ -33,6 +33,7 @@
 #include "../resources/superdex_model.h"
 #include "../superdex_physics_server_3d.h"
 #include "superdex_articulation_3d.h"
+#include "superdex_debugger_3d.h"
 #include "superdex_deformable_3d.h"
 #include "superdex_skin_3d.h"
 
@@ -246,6 +247,7 @@ void SuperdexActorGroup3D::_create() {
 	SuperdexSpace3D *superdex_space = SuperdexPhysicsServer3D::get_singleton()->get_space(space);
 	ERR_FAIL_NULL(superdex_space);
 	superdex_space->add_object(group);
+	SuperdexDebugger3D::show_collisions(this);
 }
 
 void SuperdexActorGroup3D::_destroy() {
