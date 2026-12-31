@@ -141,7 +141,7 @@
 		</member>
 		<member name="contact_monitor" type="bool" setter="set_contact_monitor" getter="is_contact_monitor_enabled" default="false">
 			If [code]true[/code], the actor finds out what it touches. It emits [signal body_entered] and [signal body_exited], and methods such as [method get_contact_force] work.
-			For an articulation, this includes everything that its links touch, except for each other. Links can also be monitored on their own.
+			For an articulation, this includes everything that its links touch, except for each other. Links can also be monitored on their own. Deformable actors don't report that they touch themselves.
 			[b]Note:[/b] Superdex doesn't report the contacts of static actors, including fixed links such as the base of many robots, or of planes. Monitor what touches them instead.
 		</member>
 	</members>

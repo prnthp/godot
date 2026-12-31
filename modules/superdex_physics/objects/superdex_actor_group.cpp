@@ -814,6 +814,10 @@ void SuperdexActorGroup::post_substep(mochi::Scene *p_scene, int p_index, int p_
 				// Only close to each other.
 				continue;
 			}
+			if (point.actorA == point.actorB) {
+				// Cloth that folds.
+				continue;
+			}
 			const bool is_a = point.actorA == handle;
 			const uint64_t other = (is_a ? point.actorB : point.actorA).value;
 			Contact *contact = nullptr;

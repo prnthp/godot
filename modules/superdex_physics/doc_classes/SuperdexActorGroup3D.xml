@@ -43,7 +43,7 @@
 			The physics layers in which raycasts, areas and characters find the actors. Whether actors touch other physics bodies doesn't depend on this, but on the contact filter that they were created with.
 		</member>
 		<member name="contact_monitor" type="bool" setter="set_contact_monitor" getter="is_contact_monitor_enabled" default="false">
-			If [code]true[/code], all actors find out what they touch, and this node emits [signal actor_body_entered] and [signal actor_body_exited] for each of them. For articulations and robots, those are their links. See also [member SuperdexActor3D.contact_monitor], which is better if only some of them matter.
+			If [code]true[/code], all actors find out what they touch, and this node emits [signal actor_body_entered] and [signal actor_body_exited] for each of them. For articulations and robots, those are their links, but not the [SuperdexArticulation3D] itself, which has to be monitored on its own. See also [member SuperdexActor3D.contact_monitor], which is better if only some of them matter.
 		</member>
 	</members>
 	<signals>
