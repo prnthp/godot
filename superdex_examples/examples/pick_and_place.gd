@@ -23,7 +23,7 @@ func _ready() -> void:
 	var starts: Array[Transform3D]
 	for cube: Node3D in _cubes:
 		starts.append(cube.global_transform)
-	await get_tree().create_timer(0.5, true, true).timeout
+	await _wait(0.5)
 	while true:
 		for i in _cubes.size():
 			_label.text = "Stacking cube %d" % (i + 1)
@@ -57,15 +57,23 @@ func _carry(cube: Node3D, to: Vector3) -> void:
 
 ## Moves the goal in a straight line. The robot follows it.
 func _move(to: Vector3) -> void:
-	while is_inside_tree():
-		var delta := get_physics_process_delta_time()
-		_goal.global_position = _goal.global_position.move_toward(to, SPEED * delta)
-		await get_tree().physics_frame
-		if _goal.global_position.is_equal_approx(to):
-			break
-	await get_tree().create_timer(0.15, true, true).timeout
+	var tween := _create_tween()
+	tween.tween_property(_goal, "global_position", to, _goal.global_position.distance_to(to) / SPEED)
+	tween.tween_interval(0.15)
+	await tween.finished
 
 
 func _set_gripper(angle: float) -> void:
 	_gripper = angle
-	await get_tree().create_timer(0.5, true, true).timeout
+	await _wait(0.5)
+
+
+func _wait(seconds: float) -> void:
+	var tween := _create_tween()
+	tween.tween_interval(seconds)
+	await tween.finished
+
+
+## Unlike the timers and frames of the scene tree, this stops when another scene is opened.
+func _create_tween() -> Tween:
+	return create_tween().set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
