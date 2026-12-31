@@ -43,6 +43,9 @@
 		<member name="apply_scene_settings" type="bool" setter="set_apply_scene_settings" getter="is_applying_scene_settings" default="false">
 			If [code]true[/code], the gravity and solver settings of the prefab are applied to the whole physics space, which also affects everything else in it. Most prefabs don't have any.
 		</member>
+		<member name="collision_layer" type="int" setter="set_collision_layer" getter="get_collision_layer" default="1">
+			The physics layers in which raycasts, areas and characters find the actors. Whether actors touch other physics bodies doesn't depend on this, but on the contact filter of the prefab.
+		</member>
 		<member name="prefab" type="SuperdexPrefab" setter="set_prefab" getter="get_prefab">
 			The prefab to simulate.
 		</member>

@@ -69,7 +69,7 @@ static PhysicsServer3D *create_superdex_physics_server() {
 	bool run_on_separate_thread = false;
 #endif
 
-	return memnew(PhysicsServer3DWrapMT(memnew(SuperdexPhysicsServer3D), run_on_separate_thread));
+	return memnew(PhysicsServer3DWrapMT(memnew(SuperdexPhysicsServer3D(run_on_separate_thread)), run_on_separate_thread));
 }
 
 void initialize_superdex_physics_module(ModuleInitializationLevel p_level) {

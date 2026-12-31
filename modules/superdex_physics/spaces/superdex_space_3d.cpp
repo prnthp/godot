@@ -37,10 +37,17 @@
 
 #include "core/error/error_macros.h"
 #include "core/os/os.h"
+#include "servers/physics_3d/physics_server_3d.h"
 
 SuperdexSpace3D::~SuperdexSpace3D() {
 	if (stepping) {
 		step_finished.wait();
+	}
+	for (const Ref<SuperdexSpaceObject> &object : objects) {
+		object->exit_space();
+	}
+	for (const Ref<SuperdexSpaceObject> &object : removed_objects) {
+		object->exit_space();
 	}
 	while (!bodies.is_empty()) {
 		bodies.begin()->value->set_space(nullptr);
@@ -96,6 +103,20 @@ void SuperdexSpace3D::add_body(SuperdexBody3D *p_body) {
 	changed_bodies.insert(p_body);
 }
 
+void SuperdexSpace3D::update_area_effects(PhysicsServer3D *p_query_server, bool p_has_effects) {
+	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
+		if (!E.value->is_dynamic()) {
+			continue;
+		}
+		const PhysicsDirectBodyState3D *state = p_has_effects ? p_query_server->body_get_direct_state(E.key) : nullptr;
+		if (state != nullptr) {
+			E.value->set_area_effects(state->get_total_gravity(), state->get_total_linear_damp(), state->get_total_angular_damp());
+		} else {
+			E.value->clear_area_effects();
+		}
+	}
+}
+
 void SuperdexSpace3D::remove_body(SuperdexBody3D *p_body) {
 	bodies.erase(p_body->get_rid());
 	changed_bodies.erase(p_body);
@@ -140,11 +161,12 @@ void SuperdexSpace3D::_apply_results() {
 void SuperdexSpace3D::add_object(const Ref<SuperdexSpaceObject> &p_object) {
 	MutexLock lock(objects_mutex);
 	objects.push_back(p_object);
+	new_objects.push_back(p_object);
 }
 
 void SuperdexSpace3D::remove_object(const Ref<SuperdexSpaceObject> &p_object) {
 	MutexLock lock(objects_mutex);
-	if (objects.erase(p_object)) {
+	if (objects.erase(p_object) && !new_objects.erase(p_object)) {
 		removed_objects.push_back(p_object);
 	}
 }
@@ -157,7 +179,8 @@ void SuperdexSpace3D::wait_for_step() {
 }
 
 void SuperdexSpace3D::sync() {
-	if (!SuperdexProjectSettings::async_stepping) {
+	if (!SuperdexProjectSettings::async_stepping || must_wait) {
+		must_wait = false;
 		wait_for_step();
 	} else if (stepping && step_finished.try_wait()) {
 		_apply_results();
@@ -224,6 +247,14 @@ void SuperdexSpace3D::step(double p_step) {
 		step_data.objects = objects;
 		step_data.removed_objects = removed_objects;
 		removed_objects.clear();
+		for (const Ref<SuperdexSpaceObject> &object : new_objects) {
+			object->enter_space(rid);
+		}
+		must_wait = !new_objects.is_empty();
+		new_objects.clear();
+	}
+	for (const Ref<SuperdexSpaceObject> &object : step_data.removed_objects) {
+		object->exit_space();
 	}
 	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
 		object->send_commands(ticks_since_step);

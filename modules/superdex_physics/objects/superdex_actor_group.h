@@ -81,6 +81,8 @@ public:
 		int link_count = 0;
 		// Triangles with Godot's winding. Rods without a mesh have none.
 		PackedInt32Array indices;
+		// What queries find, for rigid actors and links.
+		PackedVector3Array faces;
 	};
 
 	struct ActorState {
@@ -127,6 +129,15 @@ private:
 	bool new_infos_ready = false;
 	bool rebuild = false;
 
+	// Bodies in the query server. Only used by the physics server.
+	struct QueryBody {
+		RID body;
+		RID shape;
+		int actor = -1;
+	};
+	RID space;
+	LocalVector<QueryBody> query_bodies;
+
 	// Everything below is protected by this.
 	mutable Mutex mutex;
 	Builder builder;
@@ -135,12 +146,17 @@ private:
 	LocalVector<Command> commands;
 	HashMap<int, Force> forces;
 	Callable updated_callback;
+	LocalVector<ObjectID> colliders;
+	uint32_t collision_layer = 1;
+	bool query_settings_changed = false;
 	bool ready = false;
 	bool just_updated = false;
 	bool rebuild_requested = false;
 
 	void _add_actor(mochi::Scene *p_scene, mochi::Actor *p_actor, bool p_is_link, const String &p_link_name);
 	void _read_state(uint32_t p_index);
+	void _create_query_bodies();
+	void _free_query_bodies();
 
 public:
 	explicit SuperdexActorGroup(const Builder &p_builder) :
@@ -151,12 +167,18 @@ public:
 	virtual void destroy(mochi::Scene *p_scene) override;
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) override;
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) override;
+	virtual void enter_space(RID p_space) override { space = p_space; }
+	virtual void exit_space() override;
 	virtual void send_commands(int p_ticks) override;
 	virtual void apply_results() override;
 	virtual void call_queries() override;
 
 	// Called without arguments on the main thread after each step.
 	void set_updated_callback(const Callable &p_callback);
+
+	// What raycasts, areas and characters find, with an object for each actor.
+	void set_colliders(const LocalVector<ObjectID> &p_colliders);
+	void set_collision_layer(uint32_t p_layer);
 
 	// False until the first step after it was added to a space finished.
 	bool is_ready() const;

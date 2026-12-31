@@ -38,6 +38,7 @@ namespace mochi {
 class AsyncScene;
 } // namespace mochi
 
+class PhysicsServer3D;
 class SuperdexBody3D;
 
 // A Godot physics space, simulated by one Superdex scene.
@@ -58,6 +59,8 @@ class SuperdexSpace3D {
 	LocalVector<SuperdexBodyState> states;
 	bool stepping = false;
 	Semaphore step_finished;
+	// Even with async stepping, because the step creates something that others could already rely on.
+	bool must_wait = false;
 
 	double last_step = 0.0;
 	int ticks_since_step = 0;
@@ -83,6 +86,7 @@ class SuperdexSpace3D {
 	// Nodes add and remove these on the main thread, while the space can be used by a physics thread.
 	Mutex objects_mutex;
 	LocalVector<Ref<SuperdexSpaceObject>> objects;
+	LocalVector<Ref<SuperdexSpaceObject>> new_objects;
 	LocalVector<Ref<SuperdexSpaceObject>> removed_objects;
 
 	void _apply_results();
@@ -105,6 +109,7 @@ public:
 	void remove_body(SuperdexBody3D *p_body);
 	void body_changed(SuperdexBody3D *p_body);
 	int get_active_body_count() const;
+	void update_area_effects(PhysicsServer3D *p_query_server, bool p_has_effects);
 
 	// Can be called on any thread.
 	void add_object(const Ref<SuperdexSpaceObject> &p_object);

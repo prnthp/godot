@@ -31,6 +31,7 @@
 #include "superdex_actor_group.h"
 
 #include "../misc/superdex_conversions.h"
+#include "../superdex_physics_server_3d.h"
 
 #include "core/error/error_macros.h"
 
@@ -113,6 +114,17 @@ void SuperdexActorGroup::_add_actor(mochi::Scene *p_scene, mochi::Actor *p_actor
 		}
 	} else if (info.type != ACTOR_ARTICULATED && !info.is_static) {
 		info.mass = p_actor->GetMass(error);
+	}
+
+	if (info.type == ACTOR_RIGID || info.type == ACTOR_LINK) {
+		const mochi::MeshDataView mesh = p_actor->GetSurfaceMesh();
+		info.faces.resize(mesh.connectivity.size() / 3 * 3);
+		Vector3 *faces_ptr = info.faces.ptrw();
+		for (int i = 0; i < info.faces.size(); i++) {
+			// Godot's winding is the other way around.
+			const int node = mesh.connectivity[i % 3 == 0 ? i : (i % 3 == 1 ? i + 1 : i - 1)] * 3;
+			faces_ptr[i] = Vector3(mesh.coordinates[node], mesh.coordinates[node + 1], mesh.coordinates[node + 2]);
+		}
 	}
 
 	LocalVector<Pair<mochi::Actor *, String>> links;
@@ -311,12 +323,66 @@ void SuperdexActorGroup::send_commands(int p_ticks) {
 	}
 }
 
+void SuperdexActorGroup::_create_query_bodies() {
+	PhysicsServer3D *server = SuperdexPhysicsServer3D::get_singleton()->get_query_server();
+	for (uint32_t i = 0; i < infos.size(); i++) {
+		if (infos[i].faces.is_empty()) {
+			continue;
+		}
+		QueryBody query_body;
+		query_body.actor = i;
+		query_body.shape = server->concave_polygon_shape_create();
+		Dictionary data;
+		data["faces"] = infos[i].faces;
+		data["backface_collision"] = false;
+		server->shape_set_data(query_body.shape, data);
+
+		query_body.body = server->body_create();
+		server->body_set_mode(query_body.body, infos[i].is_static ? PS3DE::BODY_MODE_STATIC : PS3DE::BODY_MODE_KINEMATIC);
+		server->body_add_shape(query_body.body, query_body.shape);
+		server->body_set_state(query_body.body, PS3DE::BODY_STATE_TRANSFORM, step_states[i].transform);
+		server->body_set_space(query_body.body, space);
+		query_bodies.push_back(query_body);
+	}
+	query_settings_changed = true;
+}
+
+void SuperdexActorGroup::_free_query_bodies() {
+	PhysicsServer3D *server = SuperdexPhysicsServer3D::get_singleton()->get_query_server();
+	for (const QueryBody &query_body : query_bodies) {
+		server->free_rid(query_body.body);
+		server->free_rid(query_body.shape);
+	}
+	query_bodies.clear();
+}
+
+void SuperdexActorGroup::exit_space() {
+	_free_query_bodies();
+	space = RID();
+}
+
 void SuperdexActorGroup::apply_results() {
 	MutexLock lock(mutex);
 	if (new_infos_ready) {
 		new_infos_ready = false;
 		infos = new_infos;
+		_free_query_bodies();
+		_create_query_bodies();
 	}
+	PhysicsServer3D *server = SuperdexPhysicsServer3D::get_singleton()->get_query_server();
+	for (const QueryBody &query_body : query_bodies) {
+		if (query_settings_changed) {
+			server->body_set_collision_layer(query_body.body, collision_layer);
+			if (query_body.actor < (int)colliders.size()) {
+				server->body_attach_object_instance_id(query_body.body, colliders[query_body.actor]);
+			}
+		}
+		const Transform3D &transform = step_states[query_body.actor].transform;
+		if (query_body.actor >= (int)states.size() || transform != states[query_body.actor].transform) {
+			server->body_set_state(query_body.body, PS3DE::BODY_STATE_TRANSFORM, transform);
+		}
+	}
+	query_settings_changed = false;
 	states = step_states;
 	ready = !rebuild_requested;
 	just_updated = true;
@@ -342,6 +408,18 @@ void SuperdexActorGroup::call_queries() {
 void SuperdexActorGroup::set_updated_callback(const Callable &p_callback) {
 	MutexLock lock(mutex);
 	updated_callback = p_callback;
+}
+
+void SuperdexActorGroup::set_colliders(const LocalVector<ObjectID> &p_colliders) {
+	MutexLock lock(mutex);
+	colliders = p_colliders;
+	query_settings_changed = true;
+}
+
+void SuperdexActorGroup::set_collision_layer(uint32_t p_layer) {
+	MutexLock lock(mutex);
+	collision_layer = p_layer;
+	query_settings_changed = true;
 }
 
 bool SuperdexActorGroup::is_ready() const {

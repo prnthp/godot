@@ -118,6 +118,7 @@ JPH::JobHandle JoltJobSystem::CreateJob(const char *p_name, JPH::ColorArg p_colo
 
 		if (job_index != JPH::FixedSizeFreeList<Job>::cInvalidObjectIndex) {
 			job = &jobs.Get(job_index);
+			unreclaimed_jobs++;
 			break;
 		}
 
@@ -155,6 +156,7 @@ void JoltJobSystem::FreeJob(JPH::JobSystem::Job *p_job) {
 void JoltJobSystem::_reclaim_jobs() {
 	while (Job *job = Job::pop_completed()) {
 		jobs.DestructObject(job);
+		unreclaimed_jobs--;
 	}
 }
 
@@ -162,6 +164,15 @@ JoltJobSystem::JoltJobSystem() :
 		JPH::JobSystemWithBarrier(JPH::cMaxPhysicsBarriers),
 		thread_count(MAX(1, WorkerThreadPool::get_singleton()->get_thread_count())) {
 	jobs.Init(JPH::cMaxPhysicsJobs, JPH::cMaxPhysicsJobs);
+}
+
+JoltJobSystem::~JoltJobSystem() {
+	// Workers can still be releasing jobs after the last step. The list of completed jobs is shared, so
+	// without this they would end up in the next job system.
+	while (unreclaimed_jobs > 0) {
+		_reclaim_jobs();
+		OS::get_singleton()->delay_usec(10);
+	}
 }
 
 void JoltJobSystem::pre_step() {

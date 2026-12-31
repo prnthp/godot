@@ -39,6 +39,7 @@ class SuperdexPrefab3D : public Node3D {
 
 	Ref<SuperdexPrefab> prefab;
 	bool apply_scene_settings = false;
+	uint32_t collision_layer = 1;
 
 	Ref<SuperdexActorGroup> group;
 	RID space;
@@ -61,6 +62,9 @@ public:
 	Ref<SuperdexPrefab> get_prefab() const { return prefab; }
 	void set_apply_scene_settings(bool p_enabled) { apply_scene_settings = p_enabled; }
 	bool is_applying_scene_settings() const { return apply_scene_settings; }
+
+	void set_collision_layer(uint32_t p_layer);
+	uint32_t get_collision_layer() const { return collision_layer; }
 
 	// Adds a node for every actor. Models are loaded from the root folder if it's in the project.
 	void create_actor_nodes(Node *p_owner = nullptr);

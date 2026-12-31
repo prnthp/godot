@@ -110,7 +110,9 @@ struct World {
 
 	void step(int p_count = 1) {
 		for (int i = 0; i < p_count; i++) {
+			server->sync();
 			server->flush_queries();
+			server->end_sync();
 			server->step(STEP);
 			get_space()->wait_for_step();
 		}
@@ -706,6 +708,123 @@ TEST_CASE("[SuperdexPhysics][SceneTree] Prefab nodes match the prefab") {
 	CHECK(door->get_global_position().is_equal_approx(Vector3(1.1, 0, 0)));
 	CHECK(door->get_child_count() == 1);
 	memdelete(root);
+}
+
+RID get_ray_collider(World &p_world, const Vector3 &p_from, const Vector3 &p_to, Vector3 &r_position) {
+	PS3DT::RayParameters parameters;
+	parameters.from = p_from;
+	parameters.to = p_to;
+	PS3DT::RayResult result;
+	p_world.server->sync();
+	const bool hit = p_world.server->space_get_direct_state(p_world.space)->intersect_ray(parameters, result);
+	r_position = result.position;
+	return hit ? result.rid : RID();
+}
+
+TEST_CASE("[SuperdexPhysics] Queries find bodies where they are") {
+	World world;
+	const RID ground = world.add_ground();
+	const RID box = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(0, 3, 0));
+	const RID model = world.server->custom_shape_create();
+	world.add_shape(model, make_box_model(Vector3(1, 2, 1)));
+	const RID model_body = world.add_body(PS3DE::BODY_MODE_STATIC, model, Vector3(5, 1, 0));
+
+	Vector3 position;
+	world.step();
+	CHECK(get_ray_collider(world, Vector3(0, 10, 0), Vector3(0, -1, 0), position) == box);
+	CHECK(position.y == doctest::Approx(world.get_position(box).y + 0.5).epsilon(0.001));
+
+	world.step(120);
+	CHECK(get_ray_collider(world, Vector3(0, 10, 0), Vector3(0, -1, 0), position) == box);
+	CHECK(position.y == doctest::Approx(1.0).epsilon(0.01));
+	CHECK(get_ray_collider(world, Vector3(2, 10, 0), Vector3(2, -1, 0), position) == ground);
+	CHECK(get_ray_collider(world, Vector3(5, 10, 0), Vector3(5, -1, 0), position) == model_body);
+	CHECK(position.y == doctest::Approx(2.0).epsilon(0.001));
+
+	world.server->body_set_collision_layer(box, 2);
+	PS3DT::RayParameters parameters;
+	parameters.from = Vector3(0, 10, 0);
+	parameters.to = Vector3(0, -1, 0);
+	parameters.collision_mask = 1;
+	PS3DT::RayResult result;
+	CHECK(world.server->space_get_direct_state(world.space)->intersect_ray(parameters, result));
+	CHECK(result.rid == ground);
+
+	// Like `CharacterBody3D` does it.
+	const RID character = world.add_body(PS3DE::BODY_MODE_KINEMATIC, world.add_sphere(0.5), Vector3(3, 1, 0));
+	PS3DT::MotionParameters motion(Transform3D(Basis(), Vector3(3, 1, 0)), Vector3(4, 0, 0), 0.001);
+	PS3DT::MotionResult motion_result;
+	CHECK(world.server->body_test_motion(character, motion, &motion_result));
+	CHECK(motion_result.travel.x == doctest::Approx(1.0).epsilon(0.02));
+	CHECK(motion_result.collisions[0].collider == model_body);
+}
+
+static LocalVector<RID> bodies_in_area;
+
+static void area_body_changed(int p_status, const RID &p_body, uint64_t p_instance, int p_body_shape, int p_area_shape) {
+	if (p_status == PS3DE::AREA_BODY_ADDED) {
+		bodies_in_area.push_back(p_body);
+	} else {
+		bodies_in_area.erase(p_body);
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Areas detect bodies and change their gravity") {
+	bodies_in_area.clear();
+	World world;
+	const RID shape = world.add_box(Vector3(1, 1, 1));
+	const RID inside = world.add_body(PS3DE::BODY_MODE_RIGID, shape, Vector3(0, 0, 0));
+	const RID outside = world.add_body(PS3DE::BODY_MODE_RIGID, shape, Vector3(10, 0, 0));
+
+	const RID area = world.server->area_create();
+	world.rids.push_back(area);
+	world.server->area_add_shape(area, world.add_box(Vector3(6, 6, 6)));
+	world.server->area_set_collision_mask(area, 1);
+	world.server->area_set_monitor_callback(area, callable_mp_static(&area_body_changed));
+	world.server->area_set_param(area, PS3DE::AREA_PARAM_GRAVITY_OVERRIDE_MODE, PS3DE::AREA_SPACE_OVERRIDE_REPLACE);
+	world.server->area_set_param(area, PS3DE::AREA_PARAM_GRAVITY_VECTOR, Vector3(0, 1, 0));
+	world.server->area_set_param(area, PS3DE::AREA_PARAM_GRAVITY, 2.0);
+	world.server->area_set_space(area, world.space);
+
+	world.step(5);
+	REQUIRE(bodies_in_area.size() == 1);
+	CHECK(bodies_in_area[0] == inside);
+	CHECK(world.server->body_get_direct_state(inside)->get_total_gravity().is_equal_approx(Vector3(0, 2, 0)));
+	CHECK(world.server->body_get_direct_state(outside)->get_total_gravity().is_equal_approx(Vector3(0, -9.8, 0)));
+	const real_t start_velocity = world.get_velocity(inside).y;
+	world.step(30);
+	CHECK(world.get_velocity(inside).y - start_velocity == doctest::Approx(2.0 * 30 * STEP).epsilon(0.01));
+	CHECK(world.get_velocity(outside).y == doctest::Approx(-9.8 * 35 * STEP).epsilon(0.01));
+
+	world.server->body_set_state(inside, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(-10, 0, 0)));
+	world.step(3);
+	CHECK(bodies_in_area.is_empty());
+	CHECK(world.server->body_get_direct_state(inside)->get_total_gravity().is_equal_approx(Vector3(0, -9.8, 0)));
+}
+
+TEST_CASE("[SuperdexPhysics] Queries find the actors of prefabs") {
+	const String folder = write_test_prefab();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->load_file(folder.path_join("main.mochi_prefab")) == OK);
+
+	World world;
+	Ref<SuperdexActorGroup> group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_prefab_builder(prefab, Transform3D(), 1.0))));
+	const LocalVector<ObjectID> colliders = { ObjectID(uint64_t(1)), ObjectID(uint64_t(2)), ObjectID(uint64_t(3)), ObjectID(uint64_t(4)) };
+	group->set_colliders(colliders);
+	world.get_space()->add_object(group);
+	world.step(2);
+
+	Vector3 position;
+	const RID body = get_ray_collider(world, Vector3(0, 5, 0), Vector3(0, -5, 0), position);
+	CHECK(body.is_valid());
+	CHECK(position.y == doctest::Approx(0.05).epsilon(0.01));
+	CHECK(world.server->body_get_object_instance_id(body) == colliders[1]);
+	CHECK(world.server->body_get_direct_state(body) != nullptr);
+
+	world.get_space()->remove_object(group);
+	world.step(2);
+	CHECK(get_ray_collider(world, Vector3(0, 5, 0), Vector3(0, -5, 0), position) == RID());
 }
 
 } // namespace TestSuperdexPhysics

@@ -64,6 +64,9 @@ public:
 	void set_data(const Variant &p_data);
 	Variant get_data() const { return data; }
 
+	// The surface of a model.
+	PackedVector3Array get_model_faces();
+
 	void set_margin(real_t p_margin) { margin = p_margin; }
 	real_t get_margin() const { return margin; }
 	void set_solver_bias(real_t p_bias) { solver_bias = p_bias; }

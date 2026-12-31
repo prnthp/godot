@@ -32,6 +32,7 @@
 
 #include "../shapes/superdex_shape_3d.h"
 #include "../spaces/superdex_space_3d.h"
+#include "../superdex_physics_server_3d.h"
 #include "superdex_body_direct_state_3d.h"
 
 #include "core/object/object.h"
@@ -173,6 +174,10 @@ void SuperdexBody3D::shapes_changed() {
 
 /* State */
 
+void SuperdexBody3D::_update_query_body() {
+	SuperdexPhysicsServer3D::get_singleton()->get_query_server()->body_set_state(rid, PS3DE::BODY_STATE_TRANSFORM, transform);
+}
+
 void SuperdexBody3D::set_transform(const Transform3D &p_transform) {
 	const Vector3 scale = p_transform.basis.get_scale();
 	if (!scale.is_equal_approx(Vector3(1, 1, 1))) {
@@ -184,6 +189,7 @@ void SuperdexBody3D::set_transform(const Transform3D &p_transform) {
 	}
 	transform = new_transform;
 	transform_id++;
+	_update_query_body();
 	_wake_up();
 	_changed(SuperdexBodyCommand::TRANSFORM);
 }
@@ -463,15 +469,42 @@ void SuperdexBody3D::set_constant_torque(const Vector3 &p_torque) {
 	}
 }
 
+void SuperdexBody3D::clear_area_effects() {
+	if (has_area_effects) {
+		has_area_effects = false;
+		environment_changed();
+	}
+}
+
+void SuperdexBody3D::set_area_effects(const Vector3 &p_gravity, real_t p_linear_damp, real_t p_angular_damp) {
+	const bool changed = !p_gravity.is_equal_approx(get_total_gravity()) || !Math::is_equal_approx(p_linear_damp, get_total_linear_damp()) || !Math::is_equal_approx(p_angular_damp, get_total_angular_damp());
+	has_area_effects = true;
+	area_gravity = p_gravity;
+	area_linear_damp = p_linear_damp;
+	area_angular_damp = p_angular_damp;
+	if (changed) {
+		environment_changed();
+	}
+}
+
 Vector3 SuperdexBody3D::get_total_gravity() const {
+	if (has_area_effects) {
+		return area_gravity;
+	}
 	return space != nullptr ? space->get_gravity() * gravity_scale : Vector3();
 }
 
 real_t SuperdexBody3D::get_total_linear_damp() const {
+	if (has_area_effects) {
+		return area_linear_damp;
+	}
 	return linear_damp + (space != nullptr && linear_damp_mode == PS3DE::BODY_DAMP_MODE_COMBINE ? space->get_linear_damp() : (real_t)0.0);
 }
 
 real_t SuperdexBody3D::get_total_angular_damp() const {
+	if (has_area_effects) {
+		return area_angular_damp;
+	}
 	return angular_damp + (space != nullptr && angular_damp_mode == PS3DE::BODY_DAMP_MODE_COMBINE ? space->get_angular_damp() : (real_t)0.0);
 }
 
@@ -631,6 +664,7 @@ void SuperdexBody3D::apply_state(const SuperdexBodyState &p_state) {
 	// Don't undo what the game changed after the step started.
 	if (p_state.transform_id == transform_id && is_dynamic()) {
 		transform = p_state.transform;
+		_update_query_body();
 	}
 	if (p_state.velocity_id == velocity_id) {
 		linear_velocity = p_state.linear_velocity;

@@ -61,6 +61,13 @@ void SuperdexPrefab3D::set_prefab(const Ref<SuperdexPrefab> &p_prefab) {
 	update_configuration_warnings();
 }
 
+void SuperdexPrefab3D::set_collision_layer(uint32_t p_layer) {
+	collision_layer = p_layer;
+	if (group.is_valid()) {
+		group->set_collision_layer(p_layer);
+	}
+}
+
 /* Nodes */
 
 static Ref<Mesh> create_collision_mesh(const PackedByteArray &p_model) {
@@ -230,6 +237,13 @@ void SuperdexPrefab3D::_create() {
 		}
 	}
 
+	LocalVector<ObjectID> colliders;
+	for (const ObjectID &id : actor_nodes) {
+		colliders.push_back(id.is_valid() ? id : get_instance_id());
+	}
+	group->set_colliders(colliders);
+	group->set_collision_layer(collision_layer);
+
 	space = get_world_3d()->get_space();
 	SuperdexSpace3D *superdex_space = SuperdexPhysicsServer3D::get_singleton()->get_space(space);
 	ERR_FAIL_NULL(superdex_space);
@@ -309,6 +323,8 @@ void SuperdexPrefab3D::_bind_methods() {
 	ClassDB::bind_method(D_METHOD("get_prefab"), &SuperdexPrefab3D::get_prefab);
 	ClassDB::bind_method(D_METHOD("set_apply_scene_settings", "enabled"), &SuperdexPrefab3D::set_apply_scene_settings);
 	ClassDB::bind_method(D_METHOD("is_applying_scene_settings"), &SuperdexPrefab3D::is_applying_scene_settings);
+	ClassDB::bind_method(D_METHOD("set_collision_layer", "layer"), &SuperdexPrefab3D::set_collision_layer);
+	ClassDB::bind_method(D_METHOD("get_collision_layer"), &SuperdexPrefab3D::get_collision_layer);
 	ClassDB::bind_method(D_METHOD("create_actor_nodes", "owner"), &SuperdexPrefab3D::create_actor_nodes, DEFVAL(Variant()));
 	ClassDB::bind_method(D_METHOD("get_actor", "path"), &SuperdexPrefab3D::get_actor);
 	ClassDB::bind_method(D_METHOD("is_active"), &SuperdexPrefab3D::is_active);
@@ -316,4 +332,5 @@ void SuperdexPrefab3D::_bind_methods() {
 
 	ADD_PROPERTY(PropertyInfo(Variant::OBJECT, "prefab", PROPERTY_HINT_RESOURCE_TYPE, SuperdexPrefab::get_class_static()), "set_prefab", "get_prefab");
 	ADD_PROPERTY(PropertyInfo(Variant::BOOL, "apply_scene_settings"), "set_apply_scene_settings", "is_applying_scene_settings");
+	ADD_PROPERTY(PropertyInfo(Variant::INT, "collision_layer", PROPERTY_HINT_LAYERS_3D_PHYSICS), "set_collision_layer", "get_collision_layer");
 }

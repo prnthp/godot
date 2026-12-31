@@ -30,10 +30,10 @@
 
 #pragma once
 
+#include "misc/superdex_rid_map.h"
 #include "spaces/superdex_space_3d.h"
 
 #include "core/templates/hash_set.h"
-#include "core/templates/rid_owner.h"
 #include "servers/physics_3d/physics_server_3d_dummy.h"
 
 class SuperdexBody3D;
@@ -41,21 +41,33 @@ class SuperdexShape3D;
 
 // Simulates each space with a Superdex scene.
 //
-// Whatever isn't implemented yet falls through to the dummy server, so areas, joints, soft bodies and
-// queries exist as nodes but have no effect.
+// Superdex can't answer queries such as raycasts, so there's a second physics server which contains a copy
+// of every body, but doesn't simulate anything. It also handles areas. Both servers use the same RIDs, which
+// means that its results can be passed on as they are.
+//
+// Whatever isn't implemented yet falls through to the dummy server, so joints and soft bodies exist as nodes
+// but have no effect.
 class SuperdexPhysicsServer3D final : public PhysicsServer3DDummy {
 	GDSOFTCLASS(SuperdexPhysicsServer3D, PhysicsServer3DDummy);
 
 	inline static SuperdexPhysicsServer3D *singleton = nullptr;
 
-	mutable RID_PtrOwner<SuperdexShape3D, true> shape_owner;
-	mutable RID_PtrOwner<SuperdexSpace3D, true> space_owner;
-	mutable RID_PtrOwner<SuperdexBody3D, true> body_owner;
+	PhysicsServer3D *query_server = nullptr;
+	// How much time the query server has to catch up.
+	double query_step = 0.0;
+
+	SuperdexRIDMap<SuperdexShape3D> shape_owner;
+	SuperdexRIDMap<SuperdexSpace3D> space_owner;
+	SuperdexRIDMap<SuperdexBody3D> body_owner;
+	// Areas that change gravity or damping, with a bit for each.
+	HashMap<RID, uint32_t> area_overrides;
+	bool has_area_effects = false;
 	HashSet<SuperdexSpace3D *> active_spaces;
 	bool active = true;
 	bool flushing_queries = false;
 
 	RID _create_shape(PS3DE::ShapeType p_type);
+	void _update_area_effects();
 
 public:
 	static constexpr const char *SERVER_NAME = "Superdex";
@@ -63,7 +75,7 @@ public:
 	// Null if another physics engine is in use.
 	static SuperdexPhysicsServer3D *get_singleton() { return singleton; }
 
-	SuperdexPhysicsServer3D();
+	explicit SuperdexPhysicsServer3D(bool p_on_separate_thread = false);
 	virtual ~SuperdexPhysicsServer3D() override;
 
 	virtual RID world_boundary_shape_create() override { return _create_shape(PS3DE::SHAPE_WORLD_BOUNDARY); }
@@ -89,9 +101,35 @@ public:
 	virtual void space_set_active(RID p_space, bool p_active) override;
 	virtual bool space_is_active(RID p_space) const override;
 
-	// A space stands for its default area. Real areas are not implemented yet.
+	virtual PhysicsDirectSpaceState3D *space_get_direct_state(RID p_space) override { return query_server->space_get_direct_state(p_space); }
+
+	// A space stands for its default area.
 	virtual void area_set_param(RID p_area, PS3DE::AreaParameter p_param, const Variant &p_value) override;
-	virtual Variant area_get_param(RID p_area, PS3DE::AreaParameter p_param) const override;
+	virtual Variant area_get_param(RID p_area, PS3DE::AreaParameter p_param) const override { return query_server->area_get_param(p_area, p_param); }
+	virtual RID area_create() override { return query_server->area_create(); }
+	virtual void area_set_space(RID p_area, RID p_space) override { query_server->area_set_space(p_area, p_space); }
+	virtual RID area_get_space(RID p_area) const override { return query_server->area_get_space(p_area); }
+	virtual void area_add_shape(RID p_area, RID p_shape, const Transform3D &p_transform = Transform3D(), bool p_disabled = false) override { query_server->area_add_shape(p_area, p_shape, p_transform, p_disabled); }
+	virtual void area_set_shape(RID p_area, int p_shape_idx, RID p_shape) override { query_server->area_set_shape(p_area, p_shape_idx, p_shape); }
+	virtual void area_set_shape_transform(RID p_area, int p_shape_idx, const Transform3D &p_transform) override { query_server->area_set_shape_transform(p_area, p_shape_idx, p_transform); }
+	virtual int area_get_shape_count(RID p_area) const override { return query_server->area_get_shape_count(p_area); }
+	virtual RID area_get_shape(RID p_area, int p_shape_idx) const override { return query_server->area_get_shape(p_area, p_shape_idx); }
+	virtual Transform3D area_get_shape_transform(RID p_area, int p_shape_idx) const override { return query_server->area_get_shape_transform(p_area, p_shape_idx); }
+	virtual void area_remove_shape(RID p_area, int p_shape_idx) override { query_server->area_remove_shape(p_area, p_shape_idx); }
+	virtual void area_clear_shapes(RID p_area) override { query_server->area_clear_shapes(p_area); }
+	virtual void area_set_shape_disabled(RID p_area, int p_shape_idx, bool p_disabled) override { query_server->area_set_shape_disabled(p_area, p_shape_idx, p_disabled); }
+	virtual void area_attach_object_instance_id(RID p_area, ObjectID p_id) override { query_server->area_attach_object_instance_id(p_area, p_id); }
+	virtual ObjectID area_get_object_instance_id(RID p_area) const override { return query_server->area_get_object_instance_id(p_area); }
+	virtual void area_set_transform(RID p_area, const Transform3D &p_transform) override { query_server->area_set_transform(p_area, p_transform); }
+	virtual Transform3D area_get_transform(RID p_area) const override { return query_server->area_get_transform(p_area); }
+	virtual void area_set_collision_layer(RID p_area, uint32_t p_layer) override { query_server->area_set_collision_layer(p_area, p_layer); }
+	virtual uint32_t area_get_collision_layer(RID p_area) const override { return query_server->area_get_collision_layer(p_area); }
+	virtual void area_set_collision_mask(RID p_area, uint32_t p_mask) override { query_server->area_set_collision_mask(p_area, p_mask); }
+	virtual uint32_t area_get_collision_mask(RID p_area) const override { return query_server->area_get_collision_mask(p_area); }
+	virtual void area_set_monitorable(RID p_area, bool p_monitorable) override { query_server->area_set_monitorable(p_area, p_monitorable); }
+	virtual void area_set_monitor_callback(RID p_area, const Callable &p_callback) override { query_server->area_set_monitor_callback(p_area, p_callback); }
+	virtual void area_set_area_monitor_callback(RID p_area, const Callable &p_callback) override { query_server->area_set_area_monitor_callback(p_area, p_callback); }
+	virtual void area_set_ray_pickable(RID p_area, bool p_enable) override { query_server->area_set_ray_pickable(p_area, p_enable); }
 
 	virtual RID body_create() override;
 	virtual void body_set_space(RID p_body, RID p_space) override;
@@ -151,18 +189,21 @@ public:
 	virtual void body_set_force_integration_callback(RID p_body, const Callable &p_callable, const Variant &p_udata = Variant()) override;
 	virtual void body_set_ray_pickable(RID p_body, bool p_enable) override;
 	virtual PhysicsDirectBodyState3D *body_get_direct_state(RID p_body) override;
+	virtual bool body_test_motion(RID p_body, const PS3DT::MotionParameters &p_parameters, PS3DT::MotionResult *r_result = nullptr) override { return query_server->body_test_motion(p_body, p_parameters, r_result); }
 
 	virtual void free_rid(RID p_rid) override;
 
-	virtual void set_active(bool p_active) override { active = p_active; }
+	virtual void set_active(bool p_active) override;
 	virtual void init() override;
 	virtual void sync() override;
+	virtual void end_sync() override { query_server->end_sync(); }
 	virtual void flush_queries() override;
 	virtual void step(real_t p_step) override;
 	virtual void finish() override;
 	virtual bool is_flushing_queries() const override { return flushing_queries; }
 	virtual int get_process_info(PS3DE::ProcessInfo p_info) override;
 
+	PhysicsServer3D *get_query_server() const { return query_server; }
 	SuperdexSpace3D *get_space(RID p_space) const { return space_owner.get_or_null(p_space); }
 	SuperdexBody3D *get_body(RID p_body) const { return body_owner.get_or_null(p_body); }
 };

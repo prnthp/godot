@@ -81,6 +81,7 @@ class JoltJobSystem final : public JPH::JobSystemWithBarrier {
 	JPH::FixedSizeFreeList<Job> jobs;
 
 	int thread_count = 0;
+	std::atomic<int> unreclaimed_jobs = 0;
 
 	virtual int GetMaxConcurrency() const override;
 
@@ -93,6 +94,7 @@ class JoltJobSystem final : public JPH::JobSystemWithBarrier {
 
 public:
 	JoltJobSystem();
+	virtual ~JoltJobSystem() override;
 
 	void pre_step();
 	void post_step();

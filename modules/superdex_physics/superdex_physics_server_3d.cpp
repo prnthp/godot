@@ -35,25 +35,58 @@
 #include "shapes/superdex_shape_3d.h"
 #include "superdex_context.h"
 
-SuperdexPhysicsServer3D::SuperdexPhysicsServer3D() {
+#include "modules/jolt_physics/jolt_physics_server_3d.h"
+
+SuperdexPhysicsServer3D::SuperdexPhysicsServer3D(bool p_on_separate_thread) {
 	singleton = this;
+	query_server = memnew(JoltPhysicsServer3D(p_on_separate_thread));
 }
 
 SuperdexPhysicsServer3D::~SuperdexPhysicsServer3D() {
+	memdelete(query_server);
 	singleton = nullptr;
+}
+
+static RID create_query_shape(PhysicsServer3D *p_server, PS3DE::ShapeType p_type) {
+	switch (p_type) {
+		case PS3DE::SHAPE_WORLD_BOUNDARY:
+			return p_server->world_boundary_shape_create();
+		case PS3DE::SHAPE_SEPARATION_RAY:
+			return p_server->separation_ray_shape_create();
+		case PS3DE::SHAPE_SPHERE:
+			return p_server->sphere_shape_create();
+		case PS3DE::SHAPE_BOX:
+			return p_server->box_shape_create();
+		case PS3DE::SHAPE_CAPSULE:
+			return p_server->capsule_shape_create();
+		case PS3DE::SHAPE_CYLINDER:
+			return p_server->cylinder_shape_create();
+		case PS3DE::SHAPE_CONVEX_POLYGON:
+			return p_server->convex_polygon_shape_create();
+		case PS3DE::SHAPE_HEIGHTMAP:
+			return p_server->heightmap_shape_create();
+		default:
+			// Including models with an SDF, where queries use the surface.
+			return p_server->concave_polygon_shape_create();
+	}
 }
 
 RID SuperdexPhysicsServer3D::_create_shape(PS3DE::ShapeType p_type) {
 	SuperdexShape3D *shape = memnew(SuperdexShape3D(p_type));
-	const RID rid = shape_owner.make_rid(shape);
+	const RID rid = create_query_shape(query_server, p_type);
 	shape->set_rid(rid);
+	shape_owner.insert(rid, shape);
 	return rid;
 }
 
 RID SuperdexPhysicsServer3D::space_create() {
 	SuperdexSpace3D *space = memnew(SuperdexSpace3D);
-	const RID rid = space_owner.make_rid(space);
+	const RID rid = query_server->space_create();
 	space->set_rid(rid);
+	space_owner.insert(rid, space);
+	for (PS3DE::AreaParameter param : { PS3DE::AREA_PARAM_GRAVITY, PS3DE::AREA_PARAM_GRAVITY_VECTOR, PS3DE::AREA_PARAM_LINEAR_DAMP, PS3DE::AREA_PARAM_ANGULAR_DAMP }) {
+		query_server->area_set_param(rid, param, space->get_param(param));
+	}
 	return rid;
 }
 
@@ -62,6 +95,7 @@ void SuperdexPhysicsServer3D::space_set_active(RID p_space, bool p_active) {
 	ERR_FAIL_NULL(space);
 
 	space->set_active(p_active);
+	query_server->space_set_active(p_space, p_active);
 	if (p_active) {
 		active_spaces.insert(space);
 	} else {
@@ -76,21 +110,42 @@ bool SuperdexPhysicsServer3D::space_is_active(RID p_space) const {
 }
 
 void SuperdexPhysicsServer3D::area_set_param(RID p_area, PS3DE::AreaParameter p_param, const Variant &p_value) {
+	query_server->area_set_param(p_area, p_param, p_value);
+
 	SuperdexSpace3D *space = space_owner.get_or_null(p_area);
 	if (space != nullptr) {
 		space->set_param(p_param, p_value);
+		return;
+	}
+	if (p_param == PS3DE::AREA_PARAM_GRAVITY_OVERRIDE_MODE || p_param == PS3DE::AREA_PARAM_LINEAR_DAMP_OVERRIDE_MODE || p_param == PS3DE::AREA_PARAM_ANGULAR_DAMP_OVERRIDE_MODE) {
+		const uint32_t flag = 1 << p_param;
+		if ((int)p_value != PS3DE::AREA_SPACE_OVERRIDE_DISABLED) {
+			area_overrides[p_area] |= flag;
+		} else if (area_overrides.has(p_area)) {
+			area_overrides[p_area] &= ~flag;
+			if (area_overrides[p_area] == 0) {
+				area_overrides.erase(p_area);
+			}
+		}
 	}
 }
 
-Variant SuperdexPhysicsServer3D::area_get_param(RID p_area, PS3DE::AreaParameter p_param) const {
-	const SuperdexSpace3D *space = space_owner.get_or_null(p_area);
-	return space != nullptr ? space->get_param(p_param) : Variant();
+void SuperdexPhysicsServer3D::_update_area_effects() {
+	if (area_overrides.is_empty() && !has_area_effects) {
+		return;
+	}
+	has_area_effects = !area_overrides.is_empty();
+	for (SuperdexSpace3D *space : active_spaces) {
+		space->update_area_effects(query_server, has_area_effects);
+	}
 }
 
 RID SuperdexPhysicsServer3D::body_create() {
 	SuperdexBody3D *body = memnew(SuperdexBody3D);
-	const RID rid = body_owner.make_rid(body);
+	const RID rid = query_server->body_create();
 	body->set_rid(rid);
+	body_owner.insert(rid, body);
+	query_server->body_set_mode(rid, PS3DE::BODY_MODE_KINEMATIC);
 	return rid;
 }
 
@@ -103,6 +158,7 @@ void SuperdexPhysicsServer3D::body_set_space(RID p_body, RID p_space) {
 		ERR_FAIL_NULL(space);
 	}
 	body->set_space(space);
+	query_server->body_set_space(p_body, p_space);
 }
 
 void SuperdexPhysicsServer3D::body_add_shape(RID p_body, RID p_shape, const Transform3D &p_transform, bool p_disabled) {
@@ -111,6 +167,7 @@ void SuperdexPhysicsServer3D::body_add_shape(RID p_body, RID p_shape, const Tran
 	SuperdexShape3D *shape = shape_owner.get_or_null(p_shape);
 	ERR_FAIL_NULL(shape);
 	body->add_shape(shape, p_transform, p_disabled);
+	query_server->body_add_shape(p_body, p_shape, p_transform, p_disabled);
 }
 
 void SuperdexPhysicsServer3D::body_set_shape(RID p_body, int p_shape_idx, RID p_shape) {
@@ -119,6 +176,7 @@ void SuperdexPhysicsServer3D::body_set_shape(RID p_body, int p_shape_idx, RID p_
 	SuperdexShape3D *shape = shape_owner.get_or_null(p_shape);
 	ERR_FAIL_NULL(shape);
 	body->set_shape(p_shape_idx, shape);
+	query_server->body_set_shape(p_body, p_shape_idx, p_shape);
 }
 
 RID SuperdexPhysicsServer3D::body_get_shape(RID p_body, int p_shape_idx) const {
@@ -138,7 +196,10 @@ void SuperdexPhysicsServer3D::body_get_collision_exceptions(RID p_body, List<RID
 
 PhysicsDirectBodyState3D *SuperdexPhysicsServer3D::body_get_direct_state(RID p_body) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
-	ERR_FAIL_NULL_V(body, nullptr);
+	if (body == nullptr) {
+		// Actors that aren't Godot bodies only have one in the query server.
+		return query_server->body_get_direct_state(p_body);
+	}
 	// Only bodies in a space have a state, like in the other physics engines.
 	return body->get_space() != nullptr ? body->get_direct_state() : nullptr;
 }
@@ -147,6 +208,14 @@ void SuperdexPhysicsServer3D::shape_set_data(RID p_shape, const Variant &p_data)
 	SuperdexShape3D *shape = shape_owner.get_or_null(p_shape);
 	ERR_FAIL_NULL(shape);
 	shape->set_data(p_data);
+	if (shape->get_type() == PS3DE::SHAPE_CUSTOM) {
+		Dictionary data;
+		data["faces"] = shape->get_model_faces();
+		data["backface_collision"] = false;
+		query_server->shape_set_data(p_shape, data);
+	} else {
+		query_server->shape_set_data(p_shape, p_data);
+	}
 }
 
 Variant SuperdexPhysicsServer3D::shape_get_data(RID p_shape) const {
@@ -165,6 +234,7 @@ void SuperdexPhysicsServer3D::shape_set_margin(RID p_shape, real_t p_margin) {
 	SuperdexShape3D *shape = shape_owner.get_or_null(p_shape);
 	ERR_FAIL_NULL(shape);
 	shape->set_margin(p_margin);
+	query_server->shape_set_margin(p_shape, p_margin);
 }
 
 real_t SuperdexPhysicsServer3D::shape_get_margin(RID p_shape) const {
@@ -195,11 +265,16 @@ void SuperdexPhysicsServer3D::body_set_mode(RID p_body, PS3DE::BodyMode p_mode) 
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_mode(p_mode);
+	// They only move where Superdex puts them.
+	query_server->body_set_mode(p_body, p_mode == PS3DE::BODY_MODE_STATIC ? PS3DE::BODY_MODE_STATIC : PS3DE::BODY_MODE_KINEMATIC);
 }
 
 PS3DE::BodyMode SuperdexPhysicsServer3D::body_get_mode(RID p_body) const {
 	const SuperdexBody3D *body = body_owner.get_or_null(p_body);
-	ERR_FAIL_NULL_V(body, PS3DE::BODY_MODE_STATIC);
+	if (body == nullptr) {
+		// Actors that aren't Godot bodies only have one in the query server.
+		return query_server->body_get_mode(p_body);
+	}
 	return body->get_mode();
 }
 
@@ -207,6 +282,7 @@ void SuperdexPhysicsServer3D::body_set_shape_transform(RID p_body, int p_shape_i
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_shape_transform(p_shape_idx, p_transform);
+	query_server->body_set_shape_transform(p_body, p_shape_idx, p_transform);
 }
 
 int SuperdexPhysicsServer3D::body_get_shape_count(RID p_body) const {
@@ -225,29 +301,36 @@ void SuperdexPhysicsServer3D::body_remove_shape(RID p_body, int p_shape_idx) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->remove_shape(p_shape_idx);
+	query_server->body_remove_shape(p_body, p_shape_idx);
 }
 
 void SuperdexPhysicsServer3D::body_clear_shapes(RID p_body) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->clear_shapes();
+	query_server->body_clear_shapes(p_body);
 }
 
 void SuperdexPhysicsServer3D::body_set_shape_disabled(RID p_body, int p_shape_idx, bool p_disabled) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_shape_disabled(p_shape_idx, p_disabled);
+	query_server->body_set_shape_disabled(p_body, p_shape_idx, p_disabled);
 }
 
 void SuperdexPhysicsServer3D::body_attach_object_instance_id(RID p_body, ObjectID p_id) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_instance_id(p_id);
+	query_server->body_attach_object_instance_id(p_body, p_id);
 }
 
 ObjectID SuperdexPhysicsServer3D::body_get_object_instance_id(RID p_body) const {
 	const SuperdexBody3D *body = body_owner.get_or_null(p_body);
-	ERR_FAIL_NULL_V(body, ObjectID());
+	if (body == nullptr) {
+		// Actors that aren't Godot bodies only have one in the query server.
+		return query_server->body_get_object_instance_id(p_body);
+	}
 	return body->get_instance_id();
 }
 
@@ -267,11 +350,15 @@ void SuperdexPhysicsServer3D::body_set_collision_layer(RID p_body, uint32_t p_la
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_collision_layer(p_layer);
+	query_server->body_set_collision_layer(p_body, p_layer);
 }
 
 uint32_t SuperdexPhysicsServer3D::body_get_collision_layer(RID p_body) const {
 	const SuperdexBody3D *body = body_owner.get_or_null(p_body);
-	ERR_FAIL_NULL_V(body, 0);
+	if (body == nullptr) {
+		// Actors that aren't Godot bodies only have one in the query server.
+		return query_server->body_get_collision_layer(p_body);
+	}
 	return body->get_collision_layer();
 }
 
@@ -279,11 +366,15 @@ void SuperdexPhysicsServer3D::body_set_collision_mask(RID p_body, uint32_t p_mas
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_collision_mask(p_mask);
+	query_server->body_set_collision_mask(p_body, p_mask);
 }
 
 uint32_t SuperdexPhysicsServer3D::body_get_collision_mask(RID p_body) const {
 	const SuperdexBody3D *body = body_owner.get_or_null(p_body);
-	ERR_FAIL_NULL_V(body, 0);
+	if (body == nullptr) {
+		// Actors that aren't Godot bodies only have one in the query server.
+		return query_server->body_get_collision_mask(p_body);
+	}
 	return body->get_collision_mask();
 }
 
@@ -291,6 +382,7 @@ void SuperdexPhysicsServer3D::body_set_collision_priority(RID p_body, real_t p_p
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_collision_priority(p_priority);
+	query_server->body_set_collision_priority(p_body, p_priority);
 }
 
 real_t SuperdexPhysicsServer3D::body_get_collision_priority(RID p_body) const {
@@ -315,6 +407,18 @@ void SuperdexPhysicsServer3D::body_set_param(RID p_body, PS3DE::BodyParameter p_
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_param(p_param, p_value);
+	switch (p_param) {
+		case PS3DE::BODY_PARAM_GRAVITY_SCALE:
+		case PS3DE::BODY_PARAM_LINEAR_DAMP_MODE:
+		case PS3DE::BODY_PARAM_ANGULAR_DAMP_MODE:
+		case PS3DE::BODY_PARAM_LINEAR_DAMP:
+		case PS3DE::BODY_PARAM_ANGULAR_DAMP: {
+			// For areas that override them.
+			query_server->body_set_param(p_body, p_param, p_value);
+		} break;
+		default: {
+		} break;
+	}
 }
 
 Variant SuperdexPhysicsServer3D::body_get_param(RID p_body, PS3DE::BodyParameter p_param) const {
@@ -337,7 +441,10 @@ void SuperdexPhysicsServer3D::body_set_state(RID p_body, PS3DE::BodyState p_stat
 
 Variant SuperdexPhysicsServer3D::body_get_state(RID p_body, PS3DE::BodyState p_state) const {
 	const SuperdexBody3D *body = body_owner.get_or_null(p_body);
-	ERR_FAIL_NULL_V(body, Variant());
+	if (body == nullptr) {
+		// Actors that aren't Godot bodies only have one in the query server.
+		return query_server->body_get_state(p_body, p_state);
+	}
 	return body->get_state(p_state);
 }
 
@@ -441,12 +548,14 @@ void SuperdexPhysicsServer3D::body_add_collision_exception(RID p_body, RID p_bod
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->add_exception(p_body_b);
+	query_server->body_add_collision_exception(p_body, p_body_b);
 }
 
 void SuperdexPhysicsServer3D::body_remove_collision_exception(RID p_body, RID p_body_b) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->remove_exception(p_body_b);
+	query_server->body_remove_collision_exception(p_body, p_body_b);
 }
 
 void SuperdexPhysicsServer3D::body_set_max_contacts_reported(RID p_body, int p_contacts) {
@@ -489,6 +598,7 @@ void SuperdexPhysicsServer3D::body_set_ray_pickable(RID p_body, bool p_enable) {
 	SuperdexBody3D *body = body_owner.get_or_null(p_body);
 	ERR_FAIL_NULL(body);
 	body->set_ray_pickable(p_enable);
+	query_server->body_set_ray_pickable(p_body, p_enable);
 }
 
 void SuperdexPhysicsServer3D::free_rid(RID p_rid) {
@@ -499,34 +609,48 @@ void SuperdexPhysicsServer3D::free_rid(RID p_rid) {
 
 	if (SuperdexShape3D *shape = shape_owner.get_or_null(p_rid)) {
 		shape->remove_from_owners();
-		shape_owner.free(p_rid);
+		shape_owner.erase(p_rid);
 		memdelete(shape);
 	} else if (SuperdexBody3D *body = body_owner.get_or_null(p_rid)) {
-		body_owner.free(p_rid);
+		body_owner.erase(p_rid);
 		memdelete(body);
 	} else if (SuperdexSpace3D *space = space_owner.get_or_null(p_rid)) {
 		active_spaces.erase(space);
-		space_owner.free(p_rid);
+		space_owner.erase(p_rid);
 		memdelete(space);
 	} else {
-		ERR_FAIL_MSG("Failed to free RID: The specified RID has no owner.");
+		area_overrides.erase(p_rid);
 	}
+	query_server->free_rid(p_rid);
+}
+
+void SuperdexPhysicsServer3D::set_active(bool p_active) {
+	active = p_active;
+	query_server->set_active(p_active);
 }
 
 void SuperdexPhysicsServer3D::init() {
 	PhysicsServer3DDummy::init();
+	query_server->init();
 
 	if (SuperdexContext::create()) {
-		WARN_PRINT("Superdex physics is under development: areas, joints, soft bodies and queries such as raycasts have no effect yet.");
+		WARN_PRINT("Superdex physics is under development: joints and soft bodies have no effect yet.");
 	}
 }
 
 void SuperdexPhysicsServer3D::sync() {
+	query_server->sync();
 	if (!active) {
 		return;
 	}
 	for (SuperdexSpace3D *space : active_spaces) {
 		space->sync();
+	}
+	if (query_step > 0.0) {
+		// This moves its bodies to where they are now, and updates what areas overlap.
+		query_server->step(query_step);
+		query_step = 0.0;
+		_update_area_effects();
 	}
 }
 
@@ -535,6 +659,7 @@ void SuperdexPhysicsServer3D::flush_queries() {
 		return;
 	}
 	flushing_queries = true;
+	query_server->flush_queries();
 	const HashSet<SuperdexSpace3D *> spaces(active_spaces);
 	for (SuperdexSpace3D *space : spaces) {
 		if (active_spaces.has(space)) {
@@ -551,6 +676,7 @@ void SuperdexPhysicsServer3D::step(real_t p_step) {
 	for (SuperdexSpace3D *space : active_spaces) {
 		space->step(p_step);
 	}
+	query_step += p_step;
 }
 
 void SuperdexPhysicsServer3D::finish() {
@@ -558,6 +684,7 @@ void SuperdexPhysicsServer3D::finish() {
 		space->wait_for_step();
 	}
 	SuperdexContext::destroy();
+	query_server->finish();
 	PhysicsServer3DDummy::finish();
 }
 

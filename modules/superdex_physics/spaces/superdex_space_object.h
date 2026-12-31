@@ -31,6 +31,7 @@
 #pragma once
 
 #include "core/object/ref_counted.h"
+#include "core/templates/rid.h"
 
 namespace mochi {
 class Scene;
@@ -50,6 +51,9 @@ public:
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {}
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
 
+	// Called by the physics server around everything below. `exit_space` can come without `enter_space`.
+	virtual void enter_space(RID p_space) {}
+	virtual void exit_space() {}
 	// Called by the physics server right before a step starts and after it finished.
 	virtual void send_commands(int p_ticks) {}
 	virtual void apply_results() {}

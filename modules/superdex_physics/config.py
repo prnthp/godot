@@ -10,6 +10,7 @@ def get_stage_dir(env):
 
 
 def can_build(env, platform):
+    env.module_add_dependencies("superdex_physics", ["jolt_physics"])
     if env["disable_physics_3d"]:
         return False
     if platform != "macos" or env["arch"] != "arm64":

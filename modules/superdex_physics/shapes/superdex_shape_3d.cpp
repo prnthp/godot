@@ -126,3 +126,20 @@ void SuperdexShape3D::remove_from_owners() {
 		owners.begin()->key->remove_shape(this);
 	}
 }
+
+PackedVector3Array SuperdexShape3D::get_model_faces() {
+	PackedVector3Array faces;
+	const Ref<SuperdexGeometry> geometry = get_geometry(Vector3(1, 1, 1));
+	if (geometry.is_valid()) {
+		const SuperdexTriMesh &mesh = geometry->get_mesh();
+		faces.resize(mesh.indices.size() / 3 * 3);
+		Vector3 *faces_ptr = faces.ptrw();
+		for (int i = 0; i < faces.size(); i += 3) {
+			// Godot's winding is the other way around.
+			faces_ptr[i] = mesh.vertices[mesh.indices[i]];
+			faces_ptr[i + 1] = mesh.vertices[mesh.indices[i + 2]];
+			faces_ptr[i + 2] = mesh.vertices[mesh.indices[i + 1]];
+		}
+	}
+	return faces;
+}

@@ -86,6 +86,12 @@ class SuperdexBody3D {
 	PS3DE::BodyDampMode linear_damp_mode = PS3DE::BODY_DAMP_MODE_COMBINE;
 	PS3DE::BodyDampMode angular_damp_mode = PS3DE::BODY_DAMP_MODE_COMBINE;
 
+	// From areas, if there are any that change them.
+	bool has_area_effects = false;
+	Vector3 area_gravity;
+	real_t area_linear_damp = 0.0;
+	real_t area_angular_damp = 0.0;
+
 	SuperdexMassProperties mass_properties;
 	bool mass_properties_dirty = true;
 
@@ -106,6 +112,7 @@ class SuperdexBody3D {
 	Variant force_integration_userdata;
 
 	void _changed(uint32_t p_changes = 0);
+	void _update_query_body();
 	void _wake_up() { sleeping = false; }
 
 	void _call(Callable &r_callable, const Variant **p_args, int p_arg_count);
@@ -175,6 +182,9 @@ public:
 	Vector3 get_total_gravity() const;
 	real_t get_total_linear_damp() const;
 	real_t get_total_angular_damp() const;
+	void clear_area_effects();
+	// Totals that include the space and this body.
+	void set_area_effects(const Vector3 &p_gravity, real_t p_linear_damp, real_t p_angular_damp);
 	// The space's gravity or damping changed.
 	void environment_changed();
 
