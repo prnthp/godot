@@ -404,6 +404,47 @@ TEST_CASE("[SuperdexRobotics] Controllers") {
 	}
 }
 
+TEST_CASE("[SuperdexRobotics] Forces on links") {
+	const Ref<SuperdexBot> bot = load_arm("superdex_link_forces");
+	SuperdexBotSimulation::Settings settings;
+	settings.gravity = false;
+	const double stiffness[2] = { 100.0, 20.0 };
+	SuperdexBotSimulation::Controller controller;
+	controller.name = "test";
+	controller.type = "BASIC_JSC_PD";
+	controller.params = R"({ "Kp": [100.0, 20.0], "Kd": [15.0, 3.0], "saturation": [-1.0, -1.0], "deadband": [0.0, 0.0] })";
+	settings.controllers.push_back(controller);
+	BotWorld world(bot, settings, SuperdexBotSimulation::Drive());
+	world.step(2);
+
+	// The controller's springs give way until they balance the force. Links are listed after the articulation.
+	const Vector3 force(1.0, 0.5, -3.0);
+	const Vector3 local_point(0.3, 0.0, 0.1);
+	const Vector3 torque(0.2, -0.4, 0.1);
+	for (int i = 0; i < 240; i++) {
+		world.group->apply_force(3, force, world.group->get_state(3).transform.basis.xform(local_point));
+		world.group->apply_torque(3, torque);
+		world.step();
+	}
+	const PackedFloat64Array start = { 0.2, -0.4 };
+	const Vector3 point = world.group->get_state(3).transform.xform(local_point);
+	for (int i = 0; i < 2; i++) {
+		const Vector3 arm = point - world.group->get_state(2 + i).transform.origin;
+		const double expected = Vector3(0, -1, 0).dot(arm.cross(force) + torque) / stiffness[i];
+		CHECK(Math::abs(expected) > 0.005);
+		CHECK(world.get_positions()[i] - start[i] == doctest::Approx(expected).epsilon(0.01));
+	}
+
+	// It only acts for as long as it's applied.
+	world.step(240);
+	CHECK(world.get_positions()[0] == doctest::Approx(0.2).epsilon(0.001));
+	CHECK(world.get_positions()[1] == doctest::Approx(-0.4).epsilon(0.001));
+
+	world.group->apply_impulse(3, Vector3(0, 0, 0.5), Vector3());
+	world.step();
+	CHECK(world.group->get_state(0).dof_velocities[0] > 0.01);
+}
+
 // Where the end of the arm is, along X and Z.
 static Vector2 get_arm_tip(const PackedFloat64Array &p_pose, double p_scale = 1.0) {
 	return (Vector2::from_angle(p_pose[0]) + Vector2::from_angle(p_pose[0] + p_pose[1])) * LENGTH * p_scale;

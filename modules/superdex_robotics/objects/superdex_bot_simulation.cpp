@@ -356,9 +356,10 @@ void SuperdexBotSimulation::Extension::_run_controllers(double p_step) {
 	std::vector<int> dofs;
 	std::vector<mochi::real> dof_forces;
 	for (int i = 0; i < actor_dofs; i++) {
-		if (controlled_dofs[i]) {
+		const double link_force = i < (int)link_forces.size() ? link_forces[i] : 0.0;
+		if (controlled_dofs[i] || link_force != 0.0) {
 			dofs.push_back(i);
-			dof_forces.push_back(total[i]);
+			dof_forces.push_back(total[i] + (mochi::real)link_force);
 		}
 	}
 	actor->SetExternalForcesOnDofs(make_const_span(dofs), make_const_span(dof_forces), error);

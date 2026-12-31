@@ -383,6 +383,8 @@ void SuperdexActorGroup::destroy(mochi::Scene *p_scene) {
 	new_infos.clear();
 	step_states.clear();
 	applied_forces.clear();
+	joint_forces.clear();
+	link_forces.clear();
 	has_visual_mesh.clear();
 }
 
@@ -517,6 +519,88 @@ void SuperdexActorGroup::_apply_deformable_forces(int p_actor, const Force &p_fo
 	CHECK_SUPERDEX(error, vformat("apply forces to '%s'", new_infos[p_actor].name));
 }
 
+void SuperdexActorGroup::_get_total_force(const mochi::Actor *p_actor, const Force &p_force, double p_step, bool p_with_impulses, Vector3 &r_force, Vector3 &r_torque) {
+	mochi::Error error;
+	const Vector3 center = to_godot(p_actor->GetCenterOfMassTransform(error)).origin - to_godot(p_actor->GetRootTransform()).origin;
+	r_force = p_force.force;
+	r_torque = p_force.torque;
+	for (const Pair<Vector3, Vector3> &force_at : p_force.forces_at) {
+		r_force += force_at.first;
+		r_torque += (force_at.second - center).cross(force_at.first);
+	}
+	if (p_with_impulses) {
+		r_force += p_force.impulse / p_step;
+		r_torque += p_force.torque_impulse / p_step;
+		for (const Pair<Vector3, Vector3> &impulse_at : p_force.impulses_at) {
+			r_force += impulse_at.first / p_step;
+			r_torque += (impulse_at.second - center).cross(impulse_at.first) / p_step;
+		}
+	}
+	CHECK_SUPERDEX(error, "find the center of mass");
+}
+
+void SuperdexActorGroup::_apply_link_forces(double p_step, bool p_with_impulses) {
+	HashMap<int, std::vector<double>> previous;
+	SWAP(previous, link_forces);
+	for (const KeyValue<int, Force> &E : step_forces) {
+		if (E.key >= (int)actors.size() || new_infos[E.key].type != ACTOR_LINK) {
+			continue;
+		}
+		// Links come after their articulation.
+		int articulation = E.key;
+		while (new_infos[articulation].type != ACTOR_ARTICULATED) {
+			articulation--;
+		}
+		Vector3 force;
+		Vector3 torque;
+		_get_total_force(actors[E.key], E.value, p_step, p_with_impulses, force, torque);
+
+		// How fast each joint moves the link, which is also how much of the force it feels.
+		mochi::Error error;
+		const mochi::Span<const mochi::real> jacobian = actors[E.key]->GetArticulatedJacobian(error);
+		CHECK_SUPERDEX(error, vformat("apply forces to '%s'", new_infos[E.key].name));
+		const int dof_count = new_infos[articulation].dof_count;
+		ERR_CONTINUE((int)jacobian.size() != dof_count * 6);
+		std::vector<double> &values = link_forces[articulation];
+		values.resize(dof_count);
+		for (int i = 0; i < dof_count; i++) {
+			for (int j = 0; j < 3; j++) {
+				values[i] += jacobian[j * dof_count + i] * force[j] + jacobian[(j + 3) * dof_count + i] * torque[j];
+			}
+		}
+	}
+	for (const KeyValue<int, std::vector<double>> &E : link_forces) {
+		_apply_joint_forces(E.key);
+	}
+	for (const KeyValue<int, std::vector<double>> &E : previous) {
+		if (!link_forces.has(E.key) && E.key < (int)actors.size()) {
+			_apply_joint_forces(E.key);
+		}
+	}
+	if (result.extension) {
+		const std::vector<double> *values = link_forces.getptr(0);
+		result.extension->link_forces = values != nullptr ? *values : std::vector<double>();
+	}
+}
+
+void SuperdexActorGroup::_apply_joint_forces(int p_actor) {
+	std::vector<int> dofs(new_infos[p_actor].dof_count);
+	std::vector<mochi::real> values(dofs.size());
+	for (const HashMap<int, std::vector<double>> *forces_by_actor : { &joint_forces, &link_forces }) {
+		if (const std::vector<double> *forces_of_actor = forces_by_actor->getptr(p_actor)) {
+			for (size_t i = 0; i < MIN(values.size(), forces_of_actor->size()); i++) {
+				values[i] += (mochi::real)(*forces_of_actor)[i];
+			}
+		}
+	}
+	for (size_t i = 0; i < dofs.size(); i++) {
+		dofs[i] = i;
+	}
+	mochi::Error error;
+	actors[p_actor]->SetExternalForcesOnDofs(mochi::Span<const int>(dofs.data(), dofs.size()), mochi::Span<const mochi::real>(values.data(), values.size()), error);
+	CHECK_SUPERDEX(error, "set joint forces");
+}
+
 void SuperdexActorGroup::_apply_changes(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {
 	if (p_index > 0) {
 		_forget_new_points();
@@ -545,6 +629,7 @@ void SuperdexActorGroup::_apply_changes(mochi::Scene *p_scene, double p_step, in
 			_apply_deformable_forces(E.key, force != nullptr ? *force : Force(), p_step, p_index == 0);
 		}
 	}
+	_apply_link_forces(p_step, p_index == 0);
 	if (p_index > 1) {
 		return;
 	}
@@ -571,21 +656,9 @@ void SuperdexActorGroup::_apply_changes(mochi::Scene *p_scene, double p_step, in
 		}
 		mochi::Error error;
 		mochi::Actor *actor = actors[E.key];
-		const Vector3 center = to_godot(actor->GetCenterOfMassTransform(error)).origin - to_godot(actor->GetRootTransform()).origin;
-		Vector3 force = E.value.force;
-		Vector3 torque = E.value.torque;
-		for (const Pair<Vector3, Vector3> &force_at : E.value.forces_at) {
-			force += force_at.first;
-			torque += (force_at.second - center).cross(force_at.first);
-		}
-		if (p_index == 0) {
-			force += E.value.impulse / p_step;
-			torque += E.value.torque_impulse / p_step;
-			for (const Pair<Vector3, Vector3> &impulse_at : E.value.impulses_at) {
-				force += impulse_at.first / p_step;
-				torque += (impulse_at.second - center).cross(impulse_at.first) / p_step;
-			}
-		}
+		Vector3 force;
+		Vector3 torque;
+		_get_total_force(actor, E.value, p_step, p_index == 0, force, torque);
 		static constexpr int AXES[6] = { 0, 1, 2, 3, 4, 5 };
 		const mochi::real values[6] = {
 			(mochi::real)force.x, (mochi::real)force.y, (mochi::real)force.z,
@@ -1065,14 +1138,11 @@ void SuperdexActorGroup::set_dof_velocities(int p_index, const PackedFloat64Arra
 }
 
 void SuperdexActorGroup::set_dof_forces(int p_index, const PackedFloat64Array &p_forces) {
-	queue_command([p_index, values = to_reals(p_forces)](mochi::Scene *p_scene, const LocalVector<mochi::Actor *> &p_actors) {
+	std::vector<double> values(p_forces.ptr(), p_forces.ptr() + p_forces.size());
+	queue_command([this, p_index, values](mochi::Scene *p_scene, const LocalVector<mochi::Actor *> &p_actors) {
 		ERR_FAIL_INDEX(p_index, (int)p_actors.size());
-		std::vector<int> dofs(values.size());
-		for (size_t i = 0; i < dofs.size(); i++) {
-			dofs[i] = i;
-		}
-		mochi::Error error;
-		p_actors[p_index]->SetExternalForcesOnDofs(mochi::Span<const int>(dofs.data(), dofs.size()), mochi::Span<const mochi::real>(values.data(), values.size()), error);
-		CHECK_SUPERDEX(error, "set joint forces");
+		ERR_FAIL_COND_MSG((int)values.size() != new_infos[p_index].dof_count, vformat("'%s' needs %d joint forces, but got %d.", new_infos[p_index].name, new_infos[p_index].dof_count, (int64_t)values.size()));
+		joint_forces[p_index] = values;
+		_apply_joint_forces(p_index);
 	});
 }

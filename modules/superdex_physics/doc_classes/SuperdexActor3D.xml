@@ -14,14 +14,14 @@
 			<return type="void" />
 			<param index="0" name="force" type="Vector3" />
 			<description>
-				Applies a force in newtons to the center of mass during the next physics tick. For deformable actors, it's spread over all of the actor. This doesn't work on articulations and their links.
+				Applies a force in newtons to the center of mass during the next physics tick. For deformable actors, it's spread over all of the actor. This works on the links of an articulation, but not on the articulation itself.
 			</description>
 		</method>
 		<method name="apply_central_impulse">
 			<return type="void" />
 			<param index="0" name="impulse" type="Vector3" />
 			<description>
-				Applies an impulse to the center of mass, which changes the velocity at once. For deformable actors, it's spread over all of the actor. This doesn't work on articulations and their links.
+				Applies an impulse to the center of mass, which changes the velocity at once. For deformable actors, it's spread over all of the actor. This works on the links of an articulation, but not on the articulation itself.
 			</description>
 		</method>
 		<method name="apply_force">
@@ -29,7 +29,7 @@
 			<param index="0" name="force" type="Vector3" />
 			<param index="1" name="position" type="Vector3" default="Vector3(0, 0, 0)" />
 			<description>
-				Applies a force in newtons during the next physics tick. The [param position] is the offset from the origin of the actor in global directions. This only works on rigid actors, not on links.
+				Applies a force in newtons during the next physics tick. The [param position] is the offset from the origin of the actor in global directions. This works on rigid actors and on the links of articulations and robots.
 			</description>
 		</method>
 		<method name="apply_impulse">

@@ -83,12 +83,12 @@ void SuperdexActor3D::set_angular_velocity(const Vector3 &p_velocity) {
 
 #define APPLY(m_method, ...) \
 	ERR_FAIL_COND_MSG(!is_active(), "The actor doesn't exist yet. Wait until it's active."); \
-	ERR_FAIL_COND_MSG(get_type() != TYPE_RIGID, "This only works on rigid actors. Use joint forces for articulations, and central forces or points for deformable actors."); \
+	ERR_FAIL_COND_MSG(get_type() != TYPE_RIGID && get_type() != TYPE_LINK, "This only works on rigid actors and links. Use joint forces for articulations, and central forces or points for deformable actors."); \
 	group->m_method(index, __VA_ARGS__);
 
 #define APPLY_CENTRAL(m_method, ...) \
 	ERR_FAIL_COND_MSG(!is_active(), "The actor doesn't exist yet. Wait until it's active."); \
-	ERR_FAIL_COND_MSG(get_type() == TYPE_ARTICULATED || get_type() == TYPE_LINK, "Forces and impulses don't work on articulations. Use joint forces instead."); \
+	ERR_FAIL_COND_MSG(get_type() == TYPE_ARTICULATED, "Forces and impulses don't work on articulations as a whole. Use one of their links, or joint forces."); \
 	group->m_method(index, __VA_ARGS__);
 
 void SuperdexActor3D::apply_force(const Vector3 &p_force, const Vector3 &p_position) {

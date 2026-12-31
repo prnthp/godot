@@ -112,6 +112,10 @@ public:
 		// Has to destroy the actors as well.
 		virtual void destroy(mochi::Scene *p_scene) = 0;
 		virtual ~Extension() {}
+
+		// What forces on links do to the joints of the first actor, if it's an articulation. Superdex only
+		// keeps the last forces that it got, so extensions with their own have to add these.
+		std::vector<double> link_forces;
 	};
 
 	struct BuildResult {
@@ -169,6 +173,9 @@ private:
 	std::vector<Command> step_commands;
 	HashMap<int, Force> step_forces;
 	HashMap<int, Vector3> applied_forces;
+	// For articulated actors. The first ones stay until they are changed.
+	HashMap<int, std::vector<double>> joint_forces;
+	HashMap<int, std::vector<double>> link_forces;
 	LocalVector<bool> has_visual_mesh;
 	HashMap<int, Deformable> deformables;
 	bool new_infos_ready = false;
@@ -217,6 +224,10 @@ private:
 	void _add_pressure(int p_actor, real_t p_pressure, LocalVector<Vector3> &r_forces) const;
 	void _apply_pins(mochi::Scene *p_scene, int p_actor, Deformable &r_deformable, real_t p_fraction);
 	void _apply_deformable_forces(int p_actor, const Force &p_force, double p_step, bool p_with_impulses);
+	// The torque is around the center of mass.
+	static void _get_total_force(const mochi::Actor *p_actor, const Force &p_force, double p_step, bool p_with_impulses, Vector3 &r_force, Vector3 &r_torque);
+	void _apply_link_forces(double p_step, bool p_with_impulses);
+	void _apply_joint_forces(int p_actor);
 	void _apply_changes(mochi::Scene *p_scene, double p_step, int p_index, int p_count);
 	void _create_query_bodies();
 	void _free_query_bodies();
