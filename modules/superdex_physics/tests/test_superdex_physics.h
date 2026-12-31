@@ -620,6 +620,27 @@ TEST_CASE("[SuperdexPhysics] Prefabs behave like in Superdex") {
 	world.step();
 }
 
+TEST_CASE("[SuperdexPhysics] Prefabs can refer to files next to their root folder") {
+	const String folder = write_test_prefab();
+	const String root = folder.path_join("tasks");
+	DirAccess::make_dir_recursive_absolute(root.path_join("scene"));
+	const auto write = [&](const String &p_file, const String &p_reference) {
+		const Ref<FileAccess> file = FileAccess::open(root.path_join(p_file), FileAccess::WRITE);
+		file->store_string(vformat(R"({ "prefabs": [{ "name": "all", "path": "%s" }] })", p_reference));
+		return root.path_join(p_file);
+	};
+	(void)write(".superdex_root", "");
+	const Ref<FileAccess> crate = FileAccess::open(folder.path_join("crate.mochi_prefab"), FileAccess::WRITE);
+	crate->store_string(R"({ "actors": { "rigid": [{ "name": "crate", "shape": "./box.mochi.h5" }] } })");
+	crate->close();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	// Paths are relative to the root folder, or to the folder of the prefab if they only make sense there.
+	CHECK(prefab->load_file(write("scene/from_root.mochi_prefab", "../crate.mochi_prefab"), root) == OK);
+	CHECK(prefab->load_file(write("scene/from_folder.mochi_prefab", "../../crate.mochi_prefab")) == OK);
+	CHECK(prefab->get_actor_paths().has("all/crate"));
+}
+
 TEST_CASE("[SuperdexPhysics][SceneTree] Prefab nodes match the prefab") {
 	const String folder = write_test_prefab();
 	Ref<SuperdexPrefab> prefab;

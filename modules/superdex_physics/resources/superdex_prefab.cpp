@@ -51,8 +51,33 @@ String SuperdexPrefab::find_root(const String &p_path) {
 	return p_path.begins_with("res://") ? String("res://") : p_path.get_base_dir();
 }
 
+// Some files expect that the folder they are in is the root, even if there's a different one.
+static bool needs_own_folder(const String &p_path, const String &p_root) {
+	const String folder = p_path.get_base_dir();
+	mochi::Error error;
+	const mochi::prefab::ScenePrefab prefab = mochi::prefab::ShallowLoadFromJsonString(FileAccess::get_file_as_string(p_path).utf8().get_data(), error);
+	if (folder == p_root || !error.IsOK()) {
+		return false;
+	}
+	HashSet<String> prefabs;
+	HashSet<String> models;
+	HashSet<String> render_models;
+	SuperdexPrefabLoader::get_references(prefab, p_path.get_file(), prefabs, models, render_models);
+	for (const HashSet<String> *paths : { &prefabs, &models }) {
+		for (const String &path : *paths) {
+			if (path.begins_with("../") && !FileAccess::exists(p_root.path_join(path)) && FileAccess::exists(folder.path_join(path))) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
 Error SuperdexPrefab::load_file(const String &p_path, const String &p_root) {
-	const String root = p_root.is_empty() ? find_root(p_path) : p_root;
+	String root = p_root.is_empty() ? find_root(p_path) : p_root;
+	if (p_root.is_empty() && needs_own_folder(p_path, root)) {
+		root = p_path.get_base_dir();
+	}
 	const String root_prefix = root.ends_with("/") ? root : root + "/";
 	ERR_FAIL_COND_V_MSG(!p_path.begins_with(root_prefix), ERR_INVALID_PARAMETER, vformat("'%s' isn't inside the root folder '%s'.", p_path, root));
 

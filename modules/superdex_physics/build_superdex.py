@@ -121,7 +121,8 @@ def stage(superdex_dir: Path, build_dir: Path, stage_dir: Path, info: dict) -> N
     # Libraries refer to each other by install name, so stage them under that name.
     lib_dir = stage_dir / "lib"
     lib_dir.mkdir(parents=True)
-    for name in ("libmochi_physics.dylib", "libmarl.dylib", "libsuperdex_robotics.dylib"):
+    suffix = "_double" if info["precision"] == "double" else ""
+    for name in (f"libmochi_physics{suffix}.dylib", "libmarl.dylib", f"libsuperdex_robotics{suffix}.dylib"):
         found = [path for path in build_dir.rglob(name) if path.is_file()]
         if len(found) != 1:
             fail(f"expected one {name} under {build_dir}, found {len(found)}.")
@@ -130,7 +131,7 @@ def stage(superdex_dir: Path, build_dir: Path, stage_dir: Path, info: dict) -> N
         ).stdout.splitlines()[-1]
         staged = lib_dir / os.path.basename(install_name)
         shutil.copy2(found[0].resolve(), staged)
-        info["robotics_libraries" if name == "libsuperdex_robotics.dylib" else "libraries"].append(staged.name)
+        info["robotics_libraries" if name.startswith("libsuperdex_robotics") else "libraries"].append(staged.name)
 
     shutil.copy2(superdex_dir / "LICENSE", stage_dir / "LICENSE")
     # Written last: its presence means that staging completed.
