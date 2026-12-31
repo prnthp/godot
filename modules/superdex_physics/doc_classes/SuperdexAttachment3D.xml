@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexAttachment3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Ties points of a cloth, a rope or a soft object to something else.
+	</brief_description>
+	<description>
+		Attaches the points of a [SuperdexDeformable3D] that are close to this node to a physics body, a rigid part of a prefab, a link of a robot, another [SuperdexDeformable3D], or to this node itself. Unlike points that are pinned with [method SuperdexDeformable3D.pin_point], both sides feel each other: a rope pulls the body that hangs from it, and the body pulls the rope.
+		The points stay where they are when they are attached, relative to the [member target]. If the target is deformable, each point is pulled to a different point of it instead, starting with the ones that are closest to each other.
+		Points are chosen when the attachment starts, not again when this node moves. Set [member enabled] to [code]false[/code] to let go, and to [code]true[/code] to attach what is close to this node by then:
+		[codeblock]
+		func grab():
+			$Hand/Attachment.deformable = $Hand/Attachment.get_path_to($Cloth)
+			$Hand/Attachment.enabled = true
+
+		func release():
+			$Hand/Attachment.enabled = false
+		[/codeblock]
+		If one of the two disappears, the attachment waits for it. If it's changed or simulated from the start again, the same points are attached again.
+		[b]Note:[/b] Attachments need a [SuperdexDeformable3D], which includes [SuperdexShell3D], [SuperdexRod3D] and [SuperdexSoft3D]. They don't work with [SoftBody3D], which has its own way to pin points to nodes, or with the soft parts of an articulation.
+		[b]Note:[/b] This only works if Superdex is the 3D physics engine of the project.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_attached_points" qualifiers="const">
+			<return type="PackedInt32Array" />
+			<description>
+				Returns the points of the [member deformable] actor that are attached right now. After [member enabled] or anything that chooses points was changed, it is empty until the next physics step has finished.
+			</description>
+		</method>
+		<method name="get_force" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the force in newtons that the attachment applied to the [member deformable] actor during the last physics step, in global coordinates. The [member target] gets the opposite force. Measure this to let something tear off at once instead of slipping away like with [member max_force]:
+				[codeblock]
+				func _physics_process(_delta):
+					if get_force().length() &gt; 20.0:
+						enabled = false
+				[/codeblock]
+			</description>
+		</method>
+		<method name="is_attached" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if at least one point is attached right now.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="damping" type="float" setter="set_damping" getter="get_damping" default="0.0">
+			How much each attached point resists moving relative to the [member target].
+		</member>
+		<member name="deformable" type="NodePath" setter="set_deformable" getter="get_deformable" default="NodePath(&quot;&quot;)">
+			The [SuperdexDeformable3D] whose points are attached. It can be a node of its own or belong to a prefab.
+		</member>
+		<member name="enabled" type="bool" setter="set_enabled" getter="is_enabled" default="true">
+			If [code]true[/code], the points are attached. The ones that are close to this node are chosen each time this is turned on.
+		</member>
+		<member name="exclude_nodes_from_collision" type="bool" setter="set_exclude_nodes_from_collision" getter="get_exclude_nodes_from_collision" default="true">
+			If [code]true[/code], the [member deformable] actor and the [member target] don't collide with each other while they are attached. They collide again after that, unless something else prevents it, such as [method SuperdexDeformableBody3D.add_collision_exception_with]. Of a robot or a prefab, this only affects the part that is the target.
+		</member>
+		<member name="keep_direction" type="bool" setter="set_keep_direction" getter="is_keeping_direction" default="false">
+			If [code]true[/code], a [SuperdexRod3D] can't turn where it's attached, like a cable in a plug. Otherwise, it can turn freely around the point. This has no effect on other deformable actors, or if the [member target] is deformable.
+		</member>
+		<member name="max_force" type="float" setter="set_max_force" getter="get_max_force" default="0.0">
+			The highest force in newtons that holds each point. If it takes more than that, the points slip away from where they are attached, but are still pulled back. [code]0[/code] means that there is no limit.
+		</member>
+		<member name="points" type="PackedInt32Array" setter="set_points" getter="get_points" default="PackedInt32Array()">
+			The indices of the points to attach. If this is empty, points are chosen by their distance, see [member radius].
+		</member>
+		<member name="radius" type="float" setter="set_radius" getter="get_radius" default="0.0">
+			All points within this distance from the node are attached. If it's [code]0[/code], only the closest point is attached, no matter how far away it is. This isn't used if there are [member points].
+		</member>
+		<member name="stiffness" type="float" setter="set_stiffness" getter="get_stiffness" default="1000000.0">
+			The force in newtons that pulls each point back per meter that it's away from where it is attached. Lower values make the attachment springy.
+		</member>
+		<member name="target" type="NodePath" setter="set_target" getter="get_target" default="NodePath(&quot;&quot;)">
+			What the points are attached to: a [PhysicsBody3D], or a [SuperdexActor3D] such as a rigid part of a prefab, a link of a robot, or another deformable actor. For a [SuperdexArticulation3D], use one of its links. If this is empty, the points follow this node, for example when it is animated.
+		</member>
+	</members>
+</class>

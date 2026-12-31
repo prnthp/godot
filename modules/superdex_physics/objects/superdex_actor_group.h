@@ -286,6 +286,14 @@ public:
 	virtual void find_contact_colliders(const std::function<bool(uint64_t, Collider &)> &p_find) override;
 	virtual void call_queries() override;
 
+	/* For other objects, while a step runs */
+
+	// Null if it doesn't exist, which can change with every step.
+	mochi::Actor *get_step_actor(int p_index) const { return p_index >= 0 && p_index < (int)actors.size() ? actors[p_index] : nullptr; }
+	ActorType get_step_type(int p_index) const { return new_infos[p_index].type; }
+	// What can be pinned, in global coordinates.
+	PackedVector3Array get_step_points(int p_index) const;
+
 	// Called without arguments on the main thread after each step.
 	void set_updated_callback(const Callable &p_callback);
 

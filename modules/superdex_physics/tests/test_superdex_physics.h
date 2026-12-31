@@ -31,6 +31,7 @@
 #pragma once
 
 #include "../nodes/superdex_articulation_3d.h"
+#include "../nodes/superdex_attachment_3d.h"
 #include "../nodes/superdex_debugger_3d.h"
 #include "../nodes/superdex_deformable_body_3d.h"
 #include "../nodes/superdex_prefab_3d.h"
@@ -1663,6 +1664,362 @@ TEST_CASE("[SuperdexPhysics] Planes don't report contacts themselves") {
 	world.step(2);
 	CHECK_FALSE(errors.has_error);
 	CHECK(world.get_position(body).y == doctest::Approx(0.5).epsilon(0.02));
+}
+
+// A rope of 0.1 kg along the X axis with 21 points, and something that holds it.
+struct Rope {
+	World &world;
+	SuperdexRodSettings rod_settings;
+	Transform3D transform;
+	Ref<SuperdexActorGroup> group;
+	Ref<SuperdexAttachment> attachment;
+	SuperdexAttachment::Settings settings;
+
+	SuperdexActorGroup::Builder make_builder() const {
+		PackedVector3Array path;
+		for (int i = 0; i <= 20; i++) {
+			path.push_back(Vector3(i * 0.05, 0, 0));
+		}
+		return SuperdexDeformableBuilder::build_rod(path, transform, rod_settings);
+	}
+
+	Rope(World &p_world, const Vector3 &p_position, const Basis &p_basis = Basis()) :
+			world(p_world), transform(p_basis, p_position) {
+		rod_settings.name = "Rope";
+		group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_builder())));
+		world.get_space()->add_object(group);
+		attachment.instantiate();
+		settings.deformable = group;
+		settings.deformable_index = 0;
+		settings.transform.origin = p_position;
+	}
+	~Rope() {
+		if (attachment.is_valid() && settings.selection > 0) {
+			world.get_space()->remove_object(attachment);
+		}
+		world.get_space()->remove_object(group);
+	}
+
+	void attach() {
+		if (settings.selection++ == 0) {
+			world.get_space()->add_object(attachment);
+		}
+		attachment->set_settings(settings);
+	}
+	void detach() {
+		settings.deformable.unref();
+		attach();
+		settings.deformable = group;
+	}
+	Vector3 get_point(int p_index) const {
+		const SuperdexActorGroup::ActorState state = group->get_state(0);
+		return state.transform.xform(state.points[p_index]);
+	}
+};
+
+TEST_CASE("[SuperdexPhysics] Attachments hold deformable actors") {
+	World world;
+	// Superdex reports forces in the coordinates of the actor, so it has to be rotated.
+	Rope rope(world, Vector3(0, 3, 0), Basis(Vector3(0, 0, 1), -Math::PI / 2.0));
+
+	SUBCASE("To a place that moves") {
+		rope.attach();
+		world.step(1);
+		CHECK(rope.attachment->get_state().points == PackedInt32Array({ 0 }));
+		CHECK(rope.attachment->get_state().selection == rope.settings.selection);
+		world.step(60);
+		CHECK(rope.get_point(0).distance_to(Vector3(0, 3, 0)) < 0.001);
+		CHECK(rope.attachment->get_state().force.y == doctest::Approx(0.98).epsilon(0.05));
+		for (int i = 0; i < 60; i++) {
+			rope.settings.transform.origin.x += 0.005;
+			rope.attachment->set_settings(rope.settings);
+			world.step(1);
+			CHECK(rope.get_point(0).distance_to(rope.settings.transform.origin) < 0.002);
+		}
+		// It doesn't choose another point just because it moved.
+		CHECK(rope.attachment->get_state().points == PackedInt32Array({ 0 }));
+
+		rope.detach();
+		world.step(10);
+		CHECK(rope.attachment->get_state().points.is_empty());
+		CHECK(rope.attachment->get_state().force == Vector3());
+		CHECK(rope.get_point(0).y < 2.95);
+		rope.settings.transform.origin = rope.get_point(20);
+		rope.attach();
+		world.step(1);
+		CHECK(rope.attachment->get_state().points == PackedInt32Array({ 20 }));
+	}
+
+	SUBCASE("To bodies, which feel its weight") {
+		const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_sphere(0.05), Vector3(0, 2, 0));
+		world.server->body_set_param(body, PS3DE::BODY_PARAM_MASS, 0.4);
+		Ref<SuperdexAttachment> weight;
+		weight.instantiate();
+		SuperdexAttachment::Settings weight_settings = rope.settings;
+		weight_settings.transform.origin = Vector3(0, 2, 0);
+		weight_settings.body = body;
+		weight_settings.selection = 1;
+		weight->set_settings(weight_settings);
+		world.get_space()->add_object(weight);
+		rope.attach();
+		world.step(120);
+		CHECK(weight->get_state().points == PackedInt32Array({ 20 }));
+		CHECK(world.get_position(body).distance_to(rope.get_point(20)) < 0.001);
+		CHECK(rope.attachment->get_state().force.y == doctest::Approx(4.9).epsilon(0.03));
+		CHECK(weight->get_state().force.y == doctest::Approx(-3.92).epsilon(0.03));
+
+		// The body can change or stop moving by itself, which replaces its actor.
+		world.server->body_set_shape(body, 0, world.add_box(Vector3(0.1, 0.1, 0.1)));
+		world.step(30);
+		CHECK(world.get_position(body).distance_to(rope.get_point(20)) < 0.001);
+		world.server->body_set_mode(body, PS3DE::BODY_MODE_KINEMATIC);
+		world.server->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0.1, 2.1, 0)));
+		world.step(3);
+		CHECK(rope.get_point(20).distance_to(Vector3(0.1, 2.1, 0)) < 0.002);
+		CHECK(weight->get_state().points == PackedInt32Array({ 20 }));
+
+		// So can the rope.
+		rope.rod_settings.bend_stiffness *= 2.0;
+		rope.group->rebuild_actors(rope.make_builder(), true);
+		world.step(3);
+		CHECK(rope.get_point(20).distance_to(Vector3(0.1, 2.1, 0)) < 0.002);
+		CHECK(rope.get_point(0).distance_to(Vector3(0, 3, 0)) < 0.002);
+
+		world.rids.erase(body);
+		world.server->free_rid(body);
+		world.step(30);
+		CHECK(weight->get_state().points.is_empty());
+		CHECK(rope.get_point(20).distance_to(Vector3(0.1, 2.1, 0)) > 0.02);
+		world.get_space()->remove_object(weight);
+	}
+
+	SUBCASE("To another deformable actor") {
+		Rope other(world, Vector3(0, 2, 0), Basis(Vector3(0, 0, 1), -Math::PI / 2.0));
+		rope.attach();
+		other.settings.group = rope.group;
+		other.settings.group_index = 0;
+		other.attach();
+		world.step(60);
+		CHECK(other.attachment->get_state().points == PackedInt32Array({ 0 }));
+		CHECK(other.get_point(0).distance_to(rope.get_point(20)) < 0.001);
+		CHECK(rope.attachment->get_state().force.y == doctest::Approx(1.96).epsilon(0.05));
+	}
+
+	SUBCASE("Only up to a force") {
+		rope.settings.max_force = 0.5;
+		rope.attach();
+		world.step(60);
+		CHECK(rope.get_point(0).y < 2.0);
+		CHECK(rope.attachment->get_state().force.length() == doctest::Approx(0.5).epsilon(0.02));
+		// It can be changed without choosing other points.
+		rope.settings.max_force = 0.0;
+		rope.settings.damping = 1.0;
+		rope.attachment->set_settings(rope.settings);
+		world.step(60);
+		CHECK(rope.get_point(0).distance_to(Vector3(0, 3, 0)) < 0.01);
+	}
+
+	SUBCASE("With several points") {
+		rope.settings.radius = 0.12;
+		rope.attach();
+		world.step(1);
+		CHECK(rope.attachment->get_state().points == PackedInt32Array({ 0, 1, 2 }));
+		rope.settings.points = { 3, 20, 3, 21 };
+		ERR_PRINT_OFF; // The last one doesn't exist.
+		rope.attach();
+		world.step(1);
+		ERR_PRINT_ON;
+		CHECK(rope.attachment->get_state().points == PackedInt32Array({ 3, 20 }));
+		rope.settings.points.clear();
+		rope.settings.transform.origin = Vector3(5, 5, 5);
+		rope.attach();
+		world.step(1);
+		CHECK(rope.attachment->get_state().points.is_empty());
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Attachments can hold the direction of rods") {
+	for (const bool keep_direction : { false, true }) {
+		World world;
+		Rope rope(world, Vector3(0, 3, 0));
+		rope.rod_settings.bend_stiffness = 10.0;
+		rope.group->rebuild_actors(rope.make_builder());
+		rope.settings.keep_direction = keep_direction;
+		rope.attach();
+		world.step(30);
+		CHECK(rope.get_point(0).distance_to(Vector3(0, 3, 0)) < 0.001);
+		if (keep_direction) {
+			CHECK(rope.get_point(20).distance_to(Vector3(1, 3, 0)) < 0.05);
+		} else {
+			CHECK(rope.get_point(20).y < 2.5);
+		}
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Attached objects collide again when they are released") {
+	World world;
+	const RID body = world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(4, 1, 4)), Vector3(0, -0.5, 0));
+	Rope rope(world, Vector3(-0.5, 0.1, 0));
+	rope.settings.body = body;
+
+	SUBCASE("They touch each other if they should") {
+		rope.settings.exclude_collision = false;
+		rope.attach();
+		world.step(60);
+		CHECK(rope.get_point(20).y > 0.0);
+		rope.settings.exclude_collision = true;
+		rope.attachment->set_settings(rope.settings);
+		world.step(30);
+		CHECK(rope.get_point(20).y < -0.1);
+	}
+
+	SUBCASE("They don't touch each other by default") {
+		rope.attach();
+		world.step(60);
+		// It swings through the floor.
+		CHECK(rope.get_point(20).y < -0.1);
+	}
+
+	SuperdexSpaceObject::ContactFilter filter;
+	filter.layer = 1;
+	filter.mask = 1;
+	SUBCASE("They touch each other afterwards") {
+		rope.attach();
+		world.step(2);
+		rope.detach();
+		world.step(60);
+		CHECK(rope.get_point(20).y > 0.0);
+		CHECK(rope.get_point(0).y > 0.0);
+	}
+
+	SUBCASE("Unless it's an exception") {
+		rope.group->enable_contact_filter();
+		SUBCASE("From before") {
+			filter.exceptions.insert(body);
+			rope.group->set_contact_filter(filter);
+		}
+		SUBCASE("From when it was attached") {}
+		rope.attach();
+		world.step(2);
+		filter.exceptions.insert(body);
+		rope.group->set_contact_filter(filter);
+		world.step(2);
+		rope.detach();
+		world.step(60);
+		CHECK(rope.get_point(20).y < -0.5);
+	}
+
+	SUBCASE("Exceptions and layers can end while it's attached") {
+		rope.group->enable_contact_filter();
+		filter.exceptions.insert(body);
+		filter.mask = 0;
+		filter.layer = 0;
+		rope.group->set_contact_filter(filter);
+		rope.attach();
+		world.step(1);
+		filter.exceptions.clear();
+		filter.layer = 1;
+		filter.mask = 1;
+		rope.group->set_contact_filter(filter);
+		world.step(1);
+		rope.detach();
+		world.step(60);
+		CHECK(rope.get_point(20).y > 0.0);
+	}
+
+	SUBCASE("Only when nothing else holds it") {
+		Ref<SuperdexAttachment> second;
+		second.instantiate();
+		SuperdexAttachment::Settings settings = rope.settings;
+		settings.points = { 10 };
+		settings.selection = 1;
+		second->set_settings(settings);
+		world.get_space()->add_object(second);
+		rope.attach();
+		world.step(2);
+		rope.detach();
+		world.step(60);
+		CHECK(rope.get_point(20).y < -0.1);
+		world.get_space()->remove_object(second);
+		world.step(1);
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Attachments hold the links of articulations") {
+	const String folder = write_test_prefab();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->load_file(folder.path_join("main.mochi_prefab")) == OK);
+	World world;
+	Ref<SuperdexActorGroup> group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_prefab_builder(prefab, Transform3D(Basis(), Vector3(0, 2, 0)), 1.0))));
+	world.get_space()->add_object(group);
+	world.step(2);
+	REQUIRE(group->is_ready());
+
+	for (const int link : { 1, 2 }) {
+		const Transform3D transform = group->get_state(link).transform;
+		Rope rope(world, transform.origin + Vector3(0, -0.2, 0));
+		rope.settings.group = group;
+		rope.settings.group_index = link;
+		rope.attach();
+		world.step(30);
+		CHECK(rope.attachment->get_state().points == PackedInt32Array({ 0 }));
+		const Vector3 expected = group->get_state(link).transform.xform(transform.xform_inv(transform.origin + Vector3(0, -0.2, 0)));
+		CHECK(rope.get_point(0).distance_to(expected) < 0.002);
+		// The articulation itself has no place.
+		rope.settings.group_index = 0;
+		rope.attach();
+		world.step(2);
+		CHECK(rope.attachment->get_state().points.is_empty());
+	}
+
+	// Everything can start again.
+	Rope rope(world, group->get_state(2).transform.origin);
+	rope.settings.group = group;
+	rope.settings.group_index = 2;
+	rope.attach();
+	world.step(2);
+	group->rebuild_actors(make_prefab_builder(prefab, Transform3D(Basis(), Vector3(0, 2, 0)), 1.0));
+	world.step(5);
+	CHECK(rope.get_point(0).distance_to(group->get_state(2).transform.origin) < 0.01);
+	world.get_space()->remove_object(group);
+	world.step(2);
+	CHECK(rope.attachment->get_state().points.is_empty());
+}
+
+TEST_CASE("[SceneTree][SuperdexPhysics] Attachment node settings") {
+	SuperdexAttachment3D *attachment = memnew(SuperdexAttachment3D);
+	SuperdexRod3D *rod = memnew(SuperdexRod3D);
+	SuperdexArticulation3D *articulation = memnew(SuperdexArticulation3D);
+	Node3D *other = memnew(Node3D);
+	rod->set_name("Rod");
+	articulation->set_name("Articulation");
+	other->set_name("Other");
+	ERR_PRINT_OFF; // It isn't simulated by the default physics engine.
+	SceneTree::get_singleton()->get_root()->add_child(attachment);
+	attachment->add_child(rod);
+	attachment->add_child(articulation);
+	attachment->add_child(other);
+	ERR_PRINT_ON;
+
+	CHECK(attachment->get_configuration_warnings().size() == 1);
+	attachment->set_deformable(NodePath("Rod"));
+	CHECK(attachment->get_configuration_warnings().is_empty());
+	for (const char *target : { "Rod", "Articulation", "Other", "Missing" }) {
+		attachment->set_target(NodePath(target));
+		CHECK_MESSAGE(attachment->get_configuration_warnings().size() == 1, target);
+	}
+	CHECK_FALSE(attachment->is_attached());
+	CHECK(attachment->get_force() == Vector3());
+	ERR_PRINT_OFF;
+	attachment->set_stiffness(0.0);
+	attachment->set_max_force(-1.0);
+	attachment->set_radius(Math::NaN);
+	ERR_PRINT_ON;
+	CHECK(attachment->get_stiffness() == 1e6);
+	CHECK(attachment->get_max_force() == 0.0);
+	CHECK(attachment->get_radius() == 0.0);
+	memdelete(attachment);
 }
 
 // Without a simulation, since a whole server would replace the one of the scene tree.

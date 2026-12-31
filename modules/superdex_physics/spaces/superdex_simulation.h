@@ -45,6 +45,7 @@
 #include <vector>
 
 namespace mochi {
+class Error;
 class Actor;
 struct Constraint;
 class Scene;
@@ -177,6 +178,19 @@ private:
 	Ref<SuperdexGeometry> anchor_geometry;
 	// Doesn't move.
 	mochi::Actor *world_anchor = nullptr;
+	// How many anchors objects use.
+	int object_anchors = 0;
+
+	struct IgnoredContact {
+		int count = 0;
+		// Which directions have to be enabled again.
+		bool enable_ab = false;
+		bool enable_ba = false;
+	};
+	HashMap<Pair<uint64_t, uint64_t>, IgnoredContact> ignored_contacts;
+	// For collision exceptions. If the contact is ignored right now, this applies as soon as it no longer is.
+	void _set_contact_enabled(const mochi::Actor *p_a, const mochi::Actor *p_b, bool p_enable, mochi::Error &r_error);
+	bool _is_actor_contact_enabled(const mochi::Actor *p_colliding, const mochi::Actor *p_collider, mochi::Error &r_error);
 
 	void _create_actors(Body *p_body, const SuperdexBodyCommand &p_command);
 	void _create_static_actors(Body *p_body, const SuperdexBodyCommand &p_command);
@@ -227,4 +241,26 @@ public:
 	mochi::Actor *get_actor(RID p_body) const;
 	// Which body and shape an actor belongs to. Returns false if it's part of something else.
 	bool find_body(uint64_t p_actor, RID &r_body, int &r_shape) const;
+
+	/* For objects, while a step runs */
+
+	struct BodyPose {
+		// Null if it isn't dynamic. Superdex can only tie something to dynamic actors, see `create_anchor`.
+		mochi::Actor *actor = nullptr;
+		// Where the actor is in the body.
+		Transform3D local_transform;
+		Transform3D transform;
+	};
+	// Kinematic bodies move during a step, from 0 to 1. Returns false if there's no such body.
+	bool get_body_pose(RID p_body, real_t p_fraction, BodyPose &r_pose) const;
+	LocalVector<mochi::Actor *> get_body_actors(RID p_body) const;
+
+	// An actor that stays exactly where it's put and touches nothing.
+	mochi::Actor *create_anchor(const Transform3D &p_transform);
+	void move_anchor(mochi::Actor *p_anchor, const Transform3D &p_transform) { _pin_actor(p_anchor, p_transform); }
+	void destroy_anchor(mochi::Actor *p_anchor);
+
+	// Until every caller that ignored it restores it. The actors can be gone by then.
+	void ignore_contact(uint64_t p_actor_a, uint64_t p_actor_b);
+	void restore_contact(uint64_t p_actor_a, uint64_t p_actor_b);
 };

@@ -380,9 +380,10 @@ void SuperdexSimulation::_apply_contact_filter(SuperdexSpaceObject *p_object, co
 	const auto enable_contact = [&](uint64_t p_handle, bool p_enable) {
 		mochi::ActorHandle handle;
 		handle.value = p_handle;
-		if (scene->GetActor(handle) != nullptr) {
-			for (mochi::Actor *actor : actors) {
-				scene->EnableActorContactSymmetric(actor->GetHandle(), handle, p_enable, mochi::IncludeNestedActors::No, error);
+		const mochi::Actor *other = scene->GetActor(handle);
+		if (other != nullptr) {
+			for (const mochi::Actor *actor : actors) {
+				_set_contact_enabled(actor, other, p_enable, error);
 			}
 		}
 	};
@@ -419,7 +420,7 @@ void SuperdexSimulation::_enable_contact(Body *p_a, Body *p_b, bool p_enable) {
 	mochi::Error error;
 	for (mochi::Actor *a : p_a->actors) {
 		for (mochi::Actor *b : p_b->actors) {
-			scene->EnableActorContactSymmetric(a->GetHandle(), b->GetHandle(), p_enable, mochi::IncludeNestedActors::No, error);
+			_set_contact_enabled(a, b, p_enable, error);
 		}
 	}
 	CHECK_SUPERDEX(error, p_a, "set a collision exception");
@@ -771,7 +772,7 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 	for (const std::function<void(mochi::Scene *)> &callback : p_step.callbacks) {
 		callback(scene);
 	}
-	if (helpers_changed && (world_anchor != nullptr || !joints.is_empty())) {
+	if (helpers_changed && (world_anchor != nullptr || !joints.is_empty() || object_anchors > 0)) {
 		_ignore_contacts_with_helpers();
 	}
 
@@ -791,6 +792,9 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 			for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
 				_apply_contact_filter(object.ptr(), p_step.objects);
 			}
+		}
+		for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
+			object->pre_solve(*this, scene, i, count);
 		}
 		scene->Step(substep);
 		statistics.steps++;
@@ -834,6 +838,118 @@ mochi::Actor *SuperdexSimulation::get_actor(RID p_body) const {
 		return (*body)->root_link;
 	}
 	return (*body)->actors.is_empty() ? nullptr : (*body)->actors[0];
+}
+
+bool SuperdexSimulation::get_body_pose(RID p_body, real_t p_fraction, BodyPose &r_pose) const {
+	const Body *const *found = bodies.getptr(p_body);
+	if (found == nullptr) {
+		return false;
+	}
+	const Body *body = *found;
+	r_pose = BodyPose();
+	if (body->root_link != nullptr) {
+		r_pose.actor = body->root_link;
+		r_pose.local_transform = body->root_local_transform;
+		r_pose.transform = to_godot(body->root_link->GetRootTransform()) * body->root_local_transform.affine_inverse();
+	} else {
+		r_pose.transform = body->moving ? body->previous_transform.interpolate_with(body->transform, p_fraction) : body->transform;
+	}
+	return true;
+}
+
+LocalVector<mochi::Actor *> SuperdexSimulation::get_body_actors(RID p_body) const {
+	const Body *const *body = bodies.getptr(p_body);
+	return body != nullptr ? LocalVector<mochi::Actor *>((*body)->actors) : LocalVector<mochi::Actor *>();
+}
+
+mochi::Actor *SuperdexSimulation::create_anchor(const Transform3D &p_transform) {
+	mochi::Actor *anchor = _create_helper_actor(p_transform, 1.0);
+	ERR_FAIL_NULL_V(anchor, nullptr);
+	_pin_actor(anchor, p_transform);
+	_ignore_contacts_with_helpers();
+	object_anchors++;
+	return anchor;
+}
+
+void SuperdexSimulation::destroy_anchor(mochi::Actor *p_anchor) {
+	scene->DestroyActor(p_anchor);
+	object_anchors--;
+}
+
+static Pair<uint64_t, uint64_t> get_contact_key(uint64_t p_actor_a, uint64_t p_actor_b) {
+	return { MIN(p_actor_a, p_actor_b), MAX(p_actor_a, p_actor_b) };
+}
+
+void SuperdexSimulation::_set_contact_enabled(const mochi::Actor *p_a, const mochi::Actor *p_b, bool p_enable, mochi::Error &r_error) {
+	IgnoredContact *ignored = ignored_contacts.getptr(get_contact_key(p_a->GetHandle().value, p_b->GetHandle().value));
+	if (ignored != nullptr) {
+		ignored->enable_ab = p_enable;
+		ignored->enable_ba = p_enable;
+		return;
+	}
+	scene->EnableActorContactSymmetric(p_a->GetHandle(), p_b->GetHandle(), p_enable, mochi::IncludeNestedActors::No, r_error);
+}
+
+bool SuperdexSimulation::_is_actor_contact_enabled(const mochi::Actor *p_colliding, const mochi::Actor *p_collider, mochi::Error &r_error) {
+	// Superdex only tells this together with the layers, which can change independently.
+	const std::string colliding_layer(p_colliding->GetContactLayer());
+	const std::string collider_layer(p_collider->GetContactLayer());
+	const bool layer_enabled = scene->IsLayerContactEnabled(colliding_layer, collider_layer);
+	if (!layer_enabled) {
+		scene->EnableLayerContactAsymmetric(colliding_layer, collider_layer, true, r_error);
+	}
+	const bool enabled = scene->IsContactEnabled(p_colliding->GetHandle(), p_collider->GetHandle(), r_error);
+	if (!layer_enabled) {
+		scene->EnableLayerContactAsymmetric(colliding_layer, collider_layer, false, r_error);
+	}
+	return enabled;
+}
+
+void SuperdexSimulation::ignore_contact(uint64_t p_actor_a, uint64_t p_actor_b) {
+	const Pair<uint64_t, uint64_t> key = get_contact_key(p_actor_a, p_actor_b);
+	IgnoredContact &contact = ignored_contacts[key];
+	if (contact.count++ > 0) {
+		return;
+	}
+	mochi::ActorHandle a;
+	mochi::ActorHandle b;
+	a.value = key.first;
+	b.value = key.second;
+	const mochi::Actor *actor_a = scene->GetActor(a);
+	const mochi::Actor *actor_b = scene->GetActor(b);
+	ERR_FAIL_NULL(actor_a);
+	ERR_FAIL_NULL(actor_b);
+	mochi::Error error;
+	contact.enable_ab = _is_actor_contact_enabled(actor_a, actor_b, error);
+	contact.enable_ba = _is_actor_contact_enabled(actor_b, actor_a, error);
+	scene->EnableActorContactSymmetric(a, b, false, mochi::IncludeNestedActors::No, error);
+	ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Superdex failed to disable the collisions of two actors: %s", error.GetDescription()));
+}
+
+void SuperdexSimulation::restore_contact(uint64_t p_actor_a, uint64_t p_actor_b) {
+	const Pair<uint64_t, uint64_t> key = get_contact_key(p_actor_a, p_actor_b);
+	IgnoredContact *found = ignored_contacts.getptr(key);
+	ERR_FAIL_NULL(found);
+	if (--found->count > 0) {
+		return;
+	}
+	const IgnoredContact contact = *found;
+	ignored_contacts.erase(key);
+	mochi::ActorHandle a;
+	mochi::ActorHandle b;
+	a.value = key.first;
+	b.value = key.second;
+	if (scene->GetActor(a) == nullptr || scene->GetActor(b) == nullptr) {
+		return;
+	}
+	mochi::Error error;
+	if (contact.enable_ab) {
+		scene->EnableActorContactAsymmetric(a, b, true, mochi::IncludeNestedActors::No, error);
+	}
+	if (contact.enable_ba) {
+		scene->EnableActorContactAsymmetric(b, a, true, mochi::IncludeNestedActors::No, error);
+	}
+	ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Superdex failed to enable the collisions of two actors: %s", error.GetDescription()));
 }
 
 SuperdexSimulation::~SuperdexSimulation() {

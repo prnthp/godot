@@ -248,6 +248,13 @@ PackedVector3Array SuperdexActorGroup::_get_points(int p_actor, mochi::Error &r_
 	return deformable != nullptr && !deformable->new_points.is_empty() ? deformable->new_points : get_points(actors[p_actor], r_error);
 }
 
+PackedVector3Array SuperdexActorGroup::get_step_points(int p_index) const {
+	mochi::Error error;
+	const PackedVector3Array points = to_godot(actors[p_index]->GetRootTransform()).xform(_get_points(p_index, error));
+	ERR_FAIL_COND_V_MSG(!error.IsOK(), PackedVector3Array(), vformat("Superdex failed to read the points of '%s': %s", new_infos[p_index].name, error.GetDescription()));
+	return points;
+}
+
 PackedVector3Array SuperdexActorGroup::_get_point_velocities(int p_actor, mochi::Error &r_error) const {
 	const Deformable *deformable = deformables.getptr(p_actor);
 	return deformable != nullptr && !deformable->new_velocities.is_empty() ? deformable->new_velocities : to_vectors(actors[p_actor]->GetNodeVelocitiesLocal(r_error));

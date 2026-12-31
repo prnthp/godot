@@ -43,6 +43,8 @@ class Actor;
 class Scene;
 } // namespace mochi
 
+class SuperdexSimulation;
+
 // Something that isn't a Godot body but is simulated in the same space, so that they affect each other.
 class SuperdexSpaceObject : public RefCounted {
 	GDSOFTCLASS(SuperdexSpaceObject, RefCounted);
@@ -79,6 +81,8 @@ public:
 	virtual void create(mochi::Scene *p_scene) = 0;
 	virtual void destroy(mochi::Scene *p_scene) = 0;
 	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {}
+	// After all actors were moved and changed, for what depends on more than one object.
+	virtual void pre_solve(SuperdexSimulation &p_simulation, mochi::Scene *p_scene, int p_index, int p_count) {}
 	virtual void post_substep(mochi::Scene *p_scene, int p_index, int p_count) {}
 	virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
 
