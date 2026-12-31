@@ -29,14 +29,22 @@
 /**************************************************************************/
 
 // Not including "test_superdex_physics.h", because that would register its test cases twice.
+#include "../misc/superdex_conversions.h"
 #include "../misc/superdex_model_utils.h"
+#include "../misc/superdex_prefab_loader.h"
+#include "../resources/superdex_prefab.h"
+#include "../superdex_context.h"
 
 #include "tests/test_macros.h"
+
+#include <mochi_physics/utils/mochi_prefab.h>
 
 namespace TestSuperdexPhysics {
 
 PackedByteArray make_box_model(const Vector3 &p_size);
 uint32_t get_sdf_bake_count();
+SuperdexActorGroup::Builder make_prefab_builder(const Ref<SuperdexPrefab> &p_prefab, const Transform3D &p_transform, real_t p_scale);
+Vector<Transform3D> run_prefab_directly(const String &p_prefab, const String &p_root, const Transform3D &p_transform, int p_steps, double p_step);
 
 PackedByteArray make_box_model(const Vector3 &p_size) {
 	mochi::ModelData model = SuperdexModelUtils::from_mesh(SuperdexMeshBuilder::build_box(p_size * 0.5));
@@ -52,6 +60,41 @@ PackedByteArray make_box_model(const Vector3 &p_size) {
 
 uint32_t get_sdf_bake_count() {
 	return SuperdexModelUtils::get_bake_count();
+}
+
+SuperdexActorGroup::Builder make_prefab_builder(const Ref<SuperdexPrefab> &p_prefab, const Transform3D &p_transform, real_t p_scale) {
+	return [loader = p_prefab->get_loader(), p_transform, p_scale](mochi::Scene *p_scene, SuperdexActorGroup::BuildResult &r_result) {
+		return loader->add_to_scene(p_scene, "Test", p_transform, p_scale, false, r_result);
+	};
+}
+
+Vector<Transform3D> run_prefab_directly(const String &p_prefab, const String &p_root, const Transform3D &p_transform, int p_steps, double p_step) {
+	mochi::Error error;
+	mochi::Context *context = SuperdexContext::get();
+	mochi::Scene *scene = context->CreateScene("Direct");
+	scene->SetGravity(mochi::Real3{ 0, mochi::real(-9.8), 0 });
+	mochi::prefab::PrefabParams params;
+	params.applySceneSettings = false;
+	const mochi::TransformRT transform = to_superdex(p_transform);
+	params.rotation = transform.GetRotation();
+	params.translation = transform.GetTranslation();
+	const mochi::prefab::AddToSceneResult result = mochi::prefab::AddToScene(p_prefab.utf8().get_data(), p_root.utf8().get_data(), scene, params, error);
+	REQUIRE(error.IsOK());
+	for (int i = 0; i < p_steps; i++) {
+		scene->Step(p_step);
+	}
+
+	Vector<Transform3D> transforms;
+	for (mochi::Actor *actor : result.actors) {
+		transforms.push_back(to_godot(actor->GetRootTransform()));
+		if (actor->GetType() == mochi::ActorType::Articulated) {
+			for (const mochi::ActorHandle &link : actor->GetNestedLinkActors(error)) {
+				transforms.push_back(to_godot(scene->GetActor(link)->GetRootTransform()));
+			}
+		}
+	}
+	context->DestroyScene(scene);
+	return transforms;
 }
 
 } // namespace TestSuperdexPhysics

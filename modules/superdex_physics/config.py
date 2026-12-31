@@ -36,7 +36,12 @@ def configure(env):
 def get_doc_classes():
     return [
         "ResourceImporterSuperdexModel",
+        "ResourceImporterSuperdexPrefab",
+        "SuperdexActor3D",
+        "SuperdexArticulation3D",
         "SuperdexModel",
+        "SuperdexPrefab",
+        "SuperdexPrefab3D",
         "SuperdexSDFShape3D",
     ]
 

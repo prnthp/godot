@@ -21,7 +21,7 @@ env_superdex.Append(
 
 module_obj = []
 env_superdex.add_source_files(module_obj, "*.cpp")
-for directory in ["misc", "objects", "resources", "shapes", "spaces"]:
+for directory in ["misc", "nodes", "objects", "resources", "shapes", "spaces"]:
     env_superdex.add_source_files(module_obj, directory + "/*.cpp")
 if env.editor_build:
     env_superdex.add_source_files(module_obj, "editor/*.cpp")

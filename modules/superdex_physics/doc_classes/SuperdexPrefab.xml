@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexPrefab" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A prefab from SuperDex Studio.
+	</brief_description>
+	<description>
+		Describes physics actors and how they are connected. It contains everything that is needed to simulate it, including nested prefabs and collision models. Use [SuperdexPrefab3D] to add it to a scene.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_actor_paths">
+			<return type="PackedStringArray" />
+			<description>
+				Returns the paths of all actors, including links. They can be used with [method SuperdexPrefab3D.get_actor].
+			</description>
+		</method>
+		<method name="is_empty" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if no prefab was loaded.
+			</description>
+		</method>
+		<method name="load_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<param index="1" name="root" type="String" default="&quot;&quot;" />
+			<description>
+				Loads a [code].superdex_prefab[/code] or [code].mochi_prefab[/code] file and everything that it refers to. Paths in prefabs that don't start with [code]./[/code] are relative to the [param root] folder. If it's empty, the closest parent folder with a [code].superdex_root[/code] file is used.
+			</description>
+		</method>
+	</methods>
+</class>

@@ -34,12 +34,7 @@
 #include "../misc/superdex_model_utils.h"
 #include "../superdex_context.h"
 
-#include "core/templates/hash_set.h"
-
 #include <mochi_physics/utils/mochi_model_utils.h>
-
-static Mutex geometries_mutex;
-static HashSet<SuperdexGeometry *> geometries_with_handles;
 
 Ref<SuperdexGeometry> SuperdexGeometry::create_plane(const Plane &p_plane) {
 	Ref<SuperdexGeometry> geometry;
@@ -114,25 +109,19 @@ const mochi::ShapeHandle *SuperdexGeometry::get_handle() {
 	if (handle == nullptr) {
 		handle = _create_handle();
 		if (handle != nullptr) {
-			MutexLock geometries_lock(geometries_mutex);
-			geometries_with_handles.insert(this);
+			register_shapes();
 		}
 	}
 	return handle;
 }
 
-void SuperdexGeometry::release_all_handles() {
-	MutexLock lock(geometries_mutex);
-	for (SuperdexGeometry *geometry : geometries_with_handles) {
-		memdelete(geometry->handle);
-		geometry->handle = nullptr;
-	}
-	geometries_with_handles.clear();
+void SuperdexGeometry::release_shapes() {
+	memdelete(handle);
+	handle = nullptr;
 }
 
 SuperdexGeometry::~SuperdexGeometry() {
-	MutexLock lock(geometries_mutex);
-	geometries_with_handles.erase(this);
+	unregister_shapes();
 	if (handle != nullptr) {
 		memdelete(handle);
 	}

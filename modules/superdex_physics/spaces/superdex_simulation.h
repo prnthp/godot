@@ -31,6 +31,7 @@
 #pragma once
 
 #include "../shapes/superdex_geometry.h"
+#include "superdex_space_object.h"
 
 #include "core/templates/hash_map.h"
 #include "core/templates/hash_set.h"
@@ -108,6 +109,9 @@ struct SuperdexStep {
 	int substeps = 1; // Per tick.
 	LocalVector<RID> removed_bodies;
 	LocalVector<SuperdexBodyCommand> bodies;
+	LocalVector<Ref<SuperdexSpaceObject>> removed_objects;
+	// All objects in the space.
+	LocalVector<Ref<SuperdexSpaceObject>> objects;
 	// Run after the bodies are up to date.
 	LocalVector<std::function<void(mochi::Scene *)>> callbacks;
 };

@@ -30,14 +30,20 @@
 
 #pragma once
 
+#include "../nodes/superdex_articulation_3d.h"
+#include "../nodes/superdex_prefab_3d.h"
 #include "../objects/superdex_body_3d.h"
 #include "../resources/superdex_sdf_shape_3d.h"
 #include "../superdex_context.h"
 #include "../superdex_physics_server_3d.h"
 #include "../superdex_project_settings.h"
 
+#include "core/io/dir_access.h"
+#include "core/io/file_access.h"
 #include "core/object/callable_mp.h"
 #include "core/os/os.h"
+#include "scene/main/scene_tree.h"
+#include "scene/main/window.h"
 #include "scene/resources/3d/primitive_meshes.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "tests/test_macros.h"
@@ -587,6 +593,119 @@ TEST_CASE("[SceneTree][SuperdexPhysics] Baked model from a Godot mesh") {
 	shape.instantiate();
 	shape->set_model(model);
 	CHECK(shape->get_enclosing_radius() == doctest::Approx(half.length()).epsilon(0.001));
+}
+
+SuperdexActorGroup::Builder make_prefab_builder(const Ref<SuperdexPrefab> &p_prefab, const Transform3D &p_transform, real_t p_scale);
+Vector<Transform3D> run_prefab_directly(const String &p_prefab, const String &p_root, const Transform3D &p_transform, int p_steps, double p_step);
+
+// A door on a hinge in a nested prefab, next to a box that falls on it.
+String write_test_prefab() {
+	const String folder = TestUtils::get_temp_path("superdex_prefab");
+	DirAccess::make_dir_recursive_absolute(folder.path_join("nested"));
+	const auto write = [&](const String &p_name, const String &p_text) {
+		FileAccess::open(folder.path_join(p_name), FileAccess::WRITE)->store_string(p_text);
+	};
+	write(".superdex_root", "");
+	const PackedByteArray box = make_box_model(Vector3(1, 0.1, 0.5));
+	FileAccess::open(folder.path_join("box.mochi.h5"), FileAccess::WRITE)->store_buffer(box);
+	write("nested/hinge.mochi_prefab", R"({
+		"actors": { "articulated": [ {
+			"name": "hinge",
+			"joints": [
+				{ "name": "base_joint", "type": "Hard" },
+				{ "name": "door_joint", "type": "Revolute", "axis": [0, 1, 0],
+					"parentLinkFromJoint": { "translation": [0.5, 0, 0], "rotation": [0, 0, 0, 1] },
+					"minLimit": [0, -0.5, 0], "maxLimit": [0, 0.7, 0], "limitStiffness": 100000.0, "limitDamping": 100.0 }
+			],
+			"links": [
+				{ "name": "base", "parentLink": -1, "density": 1000, "shape": "box.mochi.h5", "colliderType": "Sdf" },
+				{ "name": "door", "parentLink": 0, "density": 1000, "shape": "./../box.mochi.h5", "colliderType": "Sdf",
+					"parentJointFromLink": { "translation": [0.6, 0, 0], "rotation": [0, 0, 0, 1] } }
+			]
+		} ] },
+		"contactFilter": { "actorContactSymmetric": [ { "actors": ["hinge/base", "hinge/door"], "enable": false } ] }
+	})");
+	write("main.mochi_prefab", R"({
+		"actors": { "rigid": [ { "name": "box", "density": 500, "shape": "./box.mochi.h5", "colliderType": "Sdf", "translation": [1.2, 0.1, 1] } ] },
+		"prefabs": [ { "name": "left", "path": "./nested/hinge.mochi_prefab", "translation": [0, 0, 0], "scale": 1.0 } ]
+	})");
+	return folder;
+}
+
+TEST_CASE("[SuperdexPhysics] Prefabs behave like in Superdex") {
+	const String folder = write_test_prefab();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->load_file(folder.path_join("main.mochi_prefab")) == OK);
+	CHECK(prefab->get_actor_paths() == PackedStringArray({ "left/hinge", "left/hinge/base", "left/hinge/door", "box" }));
+	CHECK(prefab->get_source_files().size() == 3);
+
+	World world;
+	const Transform3D transform(Basis(Vector3(1, 0, 0), -Math::PI / 2.0), Vector3(1, 2, 3));
+	Ref<SuperdexActorGroup> group = Ref<SuperdexActorGroup>(memnew(SuperdexActorGroup(make_prefab_builder(prefab, transform, 1.0))));
+	CHECK_FALSE(group->is_ready());
+	world.get_space()->add_object(group);
+	world.step(40);
+	REQUIRE(group->is_ready());
+
+	const Vector<Transform3D> expected = run_prefab_directly(folder.path_join("main.mochi_prefab"), folder, transform, 40, STEP);
+	REQUIRE(expected.size() == group->get_actor_count());
+	for (int i = 0; i < expected.size(); i++) {
+		CHECK(group->get_state(i).transform.is_equal_approx(expected[i]));
+	}
+
+	// The door hangs down until its limit.
+	const SuperdexActorGroup::ActorInfo info = group->get_info(0);
+	CHECK(info.type == SuperdexActorGroup::ACTOR_ARTICULATED);
+	CHECK(info.dof_count == 1);
+	REQUIRE(info.joints.size() == 2);
+	CHECK(info.joints[1].name == "door_joint");
+	CHECK(info.joints[1].lower_limits[0] == doctest::Approx(-0.5));
+	CHECK(info.joints[1].upper_limits[0] == doctest::Approx(0.7));
+	CHECK(group->get_info(2).type == SuperdexActorGroup::ACTOR_LINK);
+	CHECK(group->get_state(0).dof_positions[0] == doctest::Approx(0.7).epsilon(0.1));
+
+	group->set_dof_positions(0, PackedFloat64Array({ -0.3 }));
+	world.step();
+	CHECK(group->get_state(0).dof_positions[0] == doctest::Approx(-0.3).epsilon(0.05));
+
+	// Everything starts again, but larger.
+	group->rebuild_actors(make_prefab_builder(prefab, transform, 2.0));
+	CHECK(group->is_ready());
+	world.step();
+	REQUIRE(group->is_ready());
+	CHECK(group->get_state(1).transform.origin.is_equal_approx(transform.origin));
+	const Vector3 box_position = transform.xform(Vector3(1.2, 0.1, 1) * 2.0);
+	CHECK(group->get_state(3).transform.origin.distance_to(box_position) < 0.01);
+	CHECK(group->get_info(3).mass == doctest::Approx(500 * 0.05 * 8).epsilon(0.02));
+
+	world.get_space()->remove_object(group);
+	world.step();
+}
+
+TEST_CASE("[SuperdexPhysics][SceneTree] Prefab nodes match the prefab") {
+	const String folder = write_test_prefab();
+	Ref<SuperdexPrefab> prefab;
+	prefab.instantiate();
+	REQUIRE(prefab->load_file(folder.path_join("main.mochi_prefab")) == OK);
+
+	SuperdexPrefab3D *root = memnew(SuperdexPrefab3D);
+	root->set_prefab(prefab);
+	root->create_actor_nodes();
+	SuperdexActor3D *door = root->get_actor("left/hinge/door");
+	REQUIRE(door != nullptr);
+	CHECK(String(root->get_path_to(door)) == "left/hinge/door");
+	CHECK(Object::cast_to<SuperdexArticulation3D>(root->get_actor("left/hinge")) != nullptr);
+	CHECK(root->get_actor("missing") == nullptr);
+
+	// Z is up in SuperDex Studio.
+	ERR_PRINT_OFF; // Another physics engine is used.
+	SceneTree::get_singleton()->get_root()->add_child(root);
+	ERR_PRINT_ON;
+	CHECK(root->get_actor("box")->get_global_position().is_equal_approx(Vector3(1.2, 1, -0.1)));
+	CHECK(door->get_global_position().is_equal_approx(Vector3(1.1, 0, 0)));
+	CHECK(door->get_child_count() == 1);
+	memdelete(root);
 }
 
 } // namespace TestSuperdexPhysics

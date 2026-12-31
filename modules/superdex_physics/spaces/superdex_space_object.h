@@ -1,0 +1,58 @@
+/**************************************************************************/
+/*  superdex_space_object.h                                               */
+/**************************************************************************/
+/*                         This file is part of:                          */
+/*                             GODOT ENGINE                               */
+/*                        https://godotengine.org                         */
+/**************************************************************************/
+/* Copyright (c) 2014-present Godot Engine contributors (see AUTHORS.md). */
+/* Copyright (c) 2007-2014 Juan Linietsky, Ariel Manzur.                  */
+/*                                                                        */
+/* Permission is hereby granted, free of charge, to any person obtaining  */
+/* a copy of this software and associated documentation files (the        */
+/* "Software"), to deal in the Software without restriction, including    */
+/* without limitation the rights to use, copy, modify, merge, publish,    */
+/* distribute, sublicense, and/or sell copies of the Software, and to     */
+/* permit persons to whom the Software is furnished to do so, subject to  */
+/* the following conditions:                                              */
+/*                                                                        */
+/* The above copyright notice and this permission notice shall be         */
+/* included in all copies or substantial portions of the Software.        */
+/*                                                                        */
+/* THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,        */
+/* EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF     */
+/* MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. */
+/* IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY   */
+/* CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,   */
+/* TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE      */
+/* SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.                 */
+/**************************************************************************/
+
+#pragma once
+
+#include "core/object/ref_counted.h"
+
+namespace mochi {
+class Scene;
+} // namespace mochi
+
+// Something that isn't a Godot body but is simulated in the same space, so that they affect each other.
+class SuperdexSpaceObject : public RefCounted {
+	GDSOFTCLASS(SuperdexSpaceObject, RefCounted);
+
+	friend class SuperdexSimulation;
+	bool created = false; // Only used by the simulation.
+
+public:
+	// These are called by the simulation, never at the same time as `send_commands` or `apply_results`.
+	virtual void create(mochi::Scene *p_scene) = 0;
+	virtual void destroy(mochi::Scene *p_scene) = 0;
+	virtual void pre_substep(mochi::Scene *p_scene, double p_step, int p_index, int p_count) {}
+	virtual void post_step(mochi::Scene *p_scene, double p_duration) {}
+
+	// Called by the physics server right before a step starts and after it finished.
+	virtual void send_commands(int p_ticks) {}
+	virtual void apply_results() {}
+	// Called on the main thread when it's safe to update nodes.
+	virtual void call_queries() {}
+};

@@ -30,6 +30,7 @@
 
 #pragma once
 
+#include "../misc/superdex_shape_owner.h"
 #include "superdex_mesh_builder.h"
 
 #include "core/math/plane.h"
@@ -41,7 +42,7 @@ struct ShapeHandle;
 
 // A collision shape at a certain scale. It never changes, so the simulation can use it while the game
 // replaces it with another one.
-class SuperdexGeometry : public RefCounted {
+class SuperdexGeometry : public RefCounted, public SuperdexShapeOwner {
 	GDSOFTCLASS(SuperdexGeometry, RefCounted);
 
 public:
@@ -66,6 +67,9 @@ private:
 
 	mochi::ShapeHandle *_create_handle() const;
 
+protected:
+	virtual void release_shapes() override;
+
 public:
 	static Ref<SuperdexGeometry> create_plane(const Plane &p_plane);
 	static Ref<SuperdexGeometry> create_mesh(const SuperdexTriMesh &p_mesh, Collider p_collider = COLLIDER_SDF);
@@ -83,7 +87,4 @@ public:
 	// Creates it on first use, which can take seconds if an SDF has to be baked. Only call this from
 	// the simulation. Null if that failed.
 	const mochi::ShapeHandle *get_handle();
-
-	// Superdex's shapes must not outlive its context.
-	static void release_all_handles();
 };

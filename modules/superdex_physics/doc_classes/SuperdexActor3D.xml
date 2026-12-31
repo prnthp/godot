@@ -1,0 +1,137 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexActor3D" inherits="Node3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Follows an actor that is simulated by Superdex.
+	</brief_description>
+	<description>
+		A rigid object, a link of an articulation, or another kind of actor that belongs to a node above it such as [SuperdexPrefab3D]. Its transform is updated after each physics step.
+		[b]Note:[/b] Actors from prefabs keep the axes of SuperDex Studio, where Z is up. Their scale is the one from the prefab.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="apply_central_force">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<description>
+				Applies a force in newtons to the center of mass during the next physics tick.
+			</description>
+		</method>
+		<method name="apply_central_impulse">
+			<return type="void" />
+			<param index="0" name="impulse" type="Vector3" />
+			<description>
+				Applies an impulse to the center of mass, which changes the velocity at once.
+			</description>
+		</method>
+		<method name="apply_force">
+			<return type="void" />
+			<param index="0" name="force" type="Vector3" />
+			<param index="1" name="position" type="Vector3" default="Vector3(0, 0, 0)" />
+			<description>
+				Applies a force in newtons during the next physics tick. The [param position] is the offset from the origin of the actor in global directions. This and the other methods that apply something only work on rigid actors, not on links.
+			</description>
+		</method>
+		<method name="apply_impulse">
+			<return type="void" />
+			<param index="0" name="impulse" type="Vector3" />
+			<param index="1" name="position" type="Vector3" default="Vector3(0, 0, 0)" />
+			<description>
+				Applies an impulse, which changes the velocity at once. The [param position] is the offset from the origin of the actor in global directions.
+			</description>
+		</method>
+		<method name="apply_torque">
+			<return type="void" />
+			<param index="0" name="torque" type="Vector3" />
+			<description>
+				Applies a torque in newton-meters during the next physics tick.
+			</description>
+		</method>
+		<method name="apply_torque_impulse">
+			<return type="void" />
+			<param index="0" name="impulse" type="Vector3" />
+			<description>
+				Applies a rotational impulse, which changes the angular velocity at once.
+			</description>
+		</method>
+		<method name="get_angular_velocity" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the angular velocity in radians per second.
+			</description>
+		</method>
+		<method name="get_linear_velocity" qualifiers="const">
+			<return type="Vector3" />
+			<description>
+				Returns the linear velocity in meters per second.
+			</description>
+		</method>
+		<method name="get_mass" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the mass in kilograms, or [code]0[/code] if the actor is static or deformable.
+			</description>
+		</method>
+		<method name="get_type" qualifiers="const">
+			<return type="int" enum="SuperdexActor3D.Type" />
+			<description>
+				Returns what kind of actor this is, or [constant TYPE_NONE] if it isn't simulated.
+			</description>
+		</method>
+		<method name="is_active" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the actor is simulated and its state is known.
+			</description>
+		</method>
+		<method name="set_angular_velocity">
+			<return type="void" />
+			<param index="0" name="velocity" type="Vector3" />
+			<description>
+				Sets the angular velocity in radians per second.
+			</description>
+		</method>
+		<method name="set_linear_velocity">
+			<return type="void" />
+			<param index="0" name="velocity" type="Vector3" />
+			<description>
+				Sets the linear velocity in meters per second.
+			</description>
+		</method>
+		<method name="teleport">
+			<return type="void" />
+			<param index="0" name="transform" type="Transform3D" />
+			<description>
+				Moves the actor to a global transform without hitting anything on the way. The scale is ignored.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="actor_path" type="String" setter="set_actor_path" getter="get_actor_path" default="&quot;&quot;">
+			The path of the actor within the prefab, see [method SuperdexPrefab.get_actor_paths].
+		</member>
+	</members>
+	<constants>
+		<constant name="TYPE_NONE" value="0" enum="Type">
+			The actor isn't simulated.
+		</constant>
+		<constant name="TYPE_RIGID" value="1" enum="Type">
+			A rigid object.
+		</constant>
+		<constant name="TYPE_SOFT" value="2" enum="Type">
+			A deformable volume.
+		</constant>
+		<constant name="TYPE_ARTICULATED" value="3" enum="Type">
+			Links connected by joints, see [SuperdexArticulation3D].
+		</constant>
+		<constant name="TYPE_SHELL" value="4" enum="Type">
+			A deformable surface such as cloth.
+		</constant>
+		<constant name="TYPE_ROD" value="5" enum="Type">
+			A deformable line such as a cable.
+		</constant>
+		<constant name="TYPE_LINK" value="6" enum="Type">
+			A rigid part of an articulation.
+		</constant>
+	</constants>
+</class>

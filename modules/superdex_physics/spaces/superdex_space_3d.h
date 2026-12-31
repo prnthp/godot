@@ -80,6 +80,11 @@ class SuperdexSpace3D {
 	HashSet<RID> updated_bodies;
 	LocalVector<std::function<void(mochi::Scene *)>> callbacks;
 
+	// Nodes add and remove these on the main thread, while the space can be used by a physics thread.
+	Mutex objects_mutex;
+	LocalVector<Ref<SuperdexSpaceObject>> objects;
+	LocalVector<Ref<SuperdexSpaceObject>> removed_objects;
+
 	void _apply_results();
 
 public:
@@ -101,8 +106,11 @@ public:
 	void body_changed(SuperdexBody3D *p_body);
 	int get_active_body_count() const;
 
-	// Runs a function on the simulation's thread at the start of the next step. This is how other
-	// modules can add their own actors.
+	// Can be called on any thread.
+	void add_object(const Ref<SuperdexSpaceObject> &p_object);
+	void remove_object(const Ref<SuperdexSpaceObject> &p_object);
+
+	// Runs a function on the simulation's thread at the start of the next step.
 	void queue_callback(const std::function<void(mochi::Scene *)> &p_callback) { callbacks.push_back(p_callback); }
 
 	void step(double p_step);

@@ -124,6 +124,9 @@ void SuperdexSpace3D::_apply_results() {
 	steps_finished++;
 	last_step = step_data.tick_duration;
 
+	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
+		object->apply_results();
+	}
 	for (const SuperdexBodyState &state : states) {
 		SuperdexBody3D **body = bodies.getptr(state.body);
 		if (body != nullptr) {
@@ -132,6 +135,18 @@ void SuperdexSpace3D::_apply_results() {
 		}
 	}
 	states.clear();
+}
+
+void SuperdexSpace3D::add_object(const Ref<SuperdexSpaceObject> &p_object) {
+	MutexLock lock(objects_mutex);
+	objects.push_back(p_object);
+}
+
+void SuperdexSpace3D::remove_object(const Ref<SuperdexSpaceObject> &p_object) {
+	MutexLock lock(objects_mutex);
+	if (objects.erase(p_object)) {
+		removed_objects.push_back(p_object);
+	}
 }
 
 void SuperdexSpace3D::wait_for_step() {
@@ -204,6 +219,15 @@ void SuperdexSpace3D::step(double p_step) {
 	for (SuperdexBody3D *body : changed) {
 		body->fill_command(step_data.bodies[index++], ticks_since_step);
 	}
+	{
+		MutexLock lock(objects_mutex);
+		step_data.objects = objects;
+		step_data.removed_objects = removed_objects;
+		removed_objects.clear();
+	}
+	for (const Ref<SuperdexSpaceObject> &object : step_data.objects) {
+		object->send_commands(ticks_since_step);
+	}
 	ticks_since_step = 0;
 
 	// The scene stays paused, so that it only advances when a tick tells it to.
@@ -229,6 +253,15 @@ void SuperdexSpace3D::call_queries() {
 		if (body != nullptr) {
 			(*body)->call_force_integration();
 		}
+	}
+
+	LocalVector<Ref<SuperdexSpaceObject>> current_objects;
+	{
+		MutexLock lock(objects_mutex);
+		current_objects = objects;
+	}
+	for (const Ref<SuperdexSpaceObject> &object : current_objects) {
+		object->call_queries();
 	}
 
 	const HashSet<RID> updated(updated_bodies);

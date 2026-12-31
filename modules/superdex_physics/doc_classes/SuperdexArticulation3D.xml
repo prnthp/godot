@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexArticulation3D" inherits="SuperdexActor3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Rigid links connected by joints, simulated as one actor.
+	</brief_description>
+	<description>
+		Superdex simulates the joints of an articulation without any drift, which makes it a good fit for robots and mechanisms. Each joint has between 0 and 6 degrees of freedom. Positions, velocities and forces are arrays with one value for each degree of freedom of all joints, see [method get_joint_first_dof].
+		Values are in meters, radians, newtons and newton-meters. Those of joints with 3 rotational degrees of freedom are rotation vectors.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="find_joint" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="name" type="String" />
+			<description>
+				Returns the index of the joint with this name, or [code]-1[/code] if there is none.
+			</description>
+		</method>
+		<method name="get_dof_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of degrees of freedom of all joints together.
+			</description>
+		</method>
+		<method name="get_dof_lower_limits" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the lowest position of each degree of freedom, which is negative infinity if there's no limit.
+			</description>
+		</method>
+		<method name="get_dof_positions" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the position of each degree of freedom.
+			</description>
+		</method>
+		<method name="get_dof_upper_limits" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the highest position of each degree of freedom, which is infinity if there's no limit.
+			</description>
+		</method>
+		<method name="get_dof_velocities" qualifiers="const">
+			<return type="PackedFloat64Array" />
+			<description>
+				Returns the velocity of each degree of freedom.
+			</description>
+		</method>
+		<method name="get_joint_count" qualifiers="const">
+			<return type="int" />
+			<description>
+				Returns the number of joints, which is the same as the number of links. Each joint connects a link to its parent.
+			</description>
+		</method>
+		<method name="get_joint_dof_count" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="joint" type="int" />
+			<description>
+				Returns how many degrees of freedom a joint has.
+			</description>
+		</method>
+		<method name="get_joint_first_dof" qualifiers="const">
+			<return type="int" />
+			<param index="0" name="joint" type="int" />
+			<description>
+				Returns the index of the first degree of freedom of a joint.
+			</description>
+		</method>
+		<method name="get_joint_name" qualifiers="const">
+			<return type="String" />
+			<param index="0" name="joint" type="int" />
+			<description>
+				Returns the name of a joint.
+			</description>
+		</method>
+		<method name="set_dof_forces">
+			<return type="void" />
+			<param index="0" name="forces" type="PackedFloat64Array" />
+			<description>
+				Sets a force or torque for each degree of freedom. It keeps acting until it is changed.
+			</description>
+		</method>
+		<method name="set_dof_positions">
+			<return type="void" />
+			<param index="0" name="positions" type="PackedFloat64Array" />
+			<description>
+				Moves all joints at once, without hitting anything on the way.
+			</description>
+		</method>
+		<method name="set_dof_velocities">
+			<return type="void" />
+			<param index="0" name="velocities" type="PackedFloat64Array" />
+			<description>
+				Sets the velocity of each degree of freedom.
+			</description>
+		</method>
+	</methods>
+</class>

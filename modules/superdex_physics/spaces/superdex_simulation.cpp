@@ -564,6 +564,19 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 		_apply_command(command);
 	}
 	_apply_exceptions(p_step.bodies);
+	for (const Ref<SuperdexSpaceObject> &object : p_step.removed_objects) {
+		// It may have been removed before a step could create it.
+		if (object->created) {
+			object->created = false;
+			object->destroy(scene);
+		}
+	}
+	for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
+		if (!object->created) {
+			object->created = true;
+			object->create(scene);
+		}
+	}
 	for (const std::function<void(mochi::Scene *)> &callback : p_step.callbacks) {
 		callback(scene);
 	}
@@ -574,7 +587,14 @@ void SuperdexSimulation::run(mochi::Scene *p_scene, const SuperdexStep &p_step, 
 		for (const KeyValue<RID, Body *> &E : bodies) {
 			_pre_substep(E.value, substep, i, count);
 		}
+		for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
+			object->pre_substep(scene, substep, i, count);
+		}
 		scene->Step(substep);
+	}
+
+	for (const Ref<SuperdexSpaceObject> &object : p_step.objects) {
+		object->post_step(scene, p_step.tick_duration * p_step.ticks);
 	}
 
 	r_states.clear();

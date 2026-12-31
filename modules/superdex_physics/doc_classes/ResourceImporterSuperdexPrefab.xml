@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ResourceImporterSuperdexPrefab" inherits="ResourceImporter" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Imports a prefab from SuperDex Studio as a scene.
+	</brief_description>
+	<description>
+		Imports [code].superdex_prefab[/code] and [code].mochi_prefab[/code] files as scenes with a [SuperdexPrefab3D] and a node for each actor. The [code].glb[/code] models that the prefab uses for rendering have to be in the project as well. Otherwise, the collision models are shown.
+		The prefab is imported again when one of the prefabs or collision models that it refers to changes.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="apply_scene_settings" type="bool" setter="" getter="" default="false">
+			See [member SuperdexPrefab3D.apply_scene_settings].
+		</member>
+		<member name="root_folder" type="String" setter="" getter="" default="&quot;&quot;">
+			The folder that paths in the prefab are relative to if they don't start with [code]./[/code]. If empty, the closest parent folder with a [code].superdex_root[/code] file is used.
+		</member>
+	</members>
+</class>
