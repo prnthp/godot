@@ -36,6 +36,7 @@
 
 #include "core/io/dir_access.h"
 #include "core/io/file_access.h"
+#include "scene/3d/mesh_instance_3d.h"
 #include "scene/main/scene_tree.h"
 #include "scene/main/window.h"
 #include "tests/test_macros.h"
@@ -47,6 +48,7 @@
 #include "modules/superdex_physics/nodes/superdex_prefab_3d.h"
 #endif
 
+#include "modules/superdex_physics/nodes/superdex_skin_3d.h"
 #include "modules/superdex_physics/tests/superdex_test_world.h"
 
 namespace TestSuperdexRobotics {
@@ -60,6 +62,8 @@ constexpr double LENGTH = 0.5;
 // These need Superdex's headers, so they are in a file of their own.
 Ref<SuperdexBotSimulation> make_simulation(const Ref<SuperdexBot> &p_bot, SuperdexBotSimulation::Settings p_settings, const SuperdexBotSimulation::Drive &p_drive);
 PackedVector3Array get_link_positions(const Ref<SuperdexBot> &p_bot, const PackedFloat64Array &p_pose);
+// The links that the bones of a skin belong to, and where each of them puts the skin.
+PackedStringArray get_skin_links(const Ref<SuperdexBot> &p_bot, const PackedFloat64Array &p_pose, Vector<Transform3D> &r_transforms);
 
 // An arm with two joints and a weight at the end of each link. Z is the up axis, and it extends along X.
 static const char *ARM = R"({
@@ -159,6 +163,96 @@ TEST_CASE("[SuperdexRobotics] Robots can be loaded and put together") {
 	CHECK(bot->load_file(files.add("broken.superdex_bot", "{ \"links\": 3 }")) != OK);
 	ERR_PRINT_ON;
 	CHECK(bot->get_bot_name() == "long_arm");
+}
+
+TEST_CASE("[SuperdexRobotics][SceneTree] Skins bend with the links") {
+	const TestFiles files("superdex_skins");
+	(void)files.add(".superdex_root", "");
+	(void)files.add("arm.superdex_bot", ARM);
+	(void)files.add("skinned.superdex_bot", R"({
+		"name": "skinned",
+		"base": "//arm.superdex_bot",
+		"modifications": [{ "AttachSkin": { "name": "skin", "skin": { "renderModel": "skin.glb", "renderModelTranslation": [0, 0, 0.1], "renderModelScale": [2, 2, 2] } } }]
+	})");
+	const String combo = files.add("combo.superdex_bot", R"({
+		"name": "combo",
+		"base": "//arm.superdex_bot",
+		"modifications": [{ "AttachBot": { "name": "hand", "parentLinkName": "lower", "path": "//skinned.superdex_bot", "prefix": "hand_", "joint": { "name": "wrist", "type": "Hard", "parentLinkFromJoint": { "translation": [0.5, 0, 0] } } } }]
+	})");
+
+	Ref<SuperdexBot> bot;
+	bot.instantiate();
+	REQUIRE(bot->load_file(files.folder.path_join("skinned.superdex_bot")) == OK);
+	const Transform3D placement(Basis::from_scale(Vector3(2, 2, 2)), Vector3(0, 0, 0.1));
+	Vector<Transform3D> transforms;
+	CHECK(get_skin_links(bot, PackedFloat64Array({ 0, 0 }), transforms) == PackedStringArray({ "base", "upper", "lower" }));
+	for (const Transform3D &transform : transforms) {
+		// Undeformed, so all bones agree.
+		CHECK(transform.is_equal_approx(placement));
+	}
+	transforms.clear();
+	(void)get_skin_links(bot, PackedFloat64Array({ 0, Math::PI / 2.0 }), transforms);
+	REQUIRE(transforms.size() == 3);
+	CHECK(transforms[1].is_equal_approx(placement));
+	// The elbow is at (0.5, 0, 0) and turns X to Z, so what was at the end of the arm is now above the elbow.
+	CHECK(transforms[2].xform(placement.affine_inverse().xform(Vector3(1, 0, 0))).is_equal_approx(Vector3(0.5, 0, 0.5)));
+
+	// As a part of another robot, its bones aren't the first links anymore.
+	REQUIRE(bot->load_file(combo) == OK);
+	transforms.clear();
+	CHECK(get_skin_links(bot, PackedFloat64Array({ 0, 0, 0, 0 }), transforms) == PackedStringArray({ "hand_base", "hand_upper", "hand_lower" }));
+	for (const Transform3D &transform : transforms) {
+		CHECK(transform.is_equal_approx(transforms[0]));
+	}
+
+	SuperdexBot3D *node = memnew(SuperdexBot3D);
+	node->set_bot(bot);
+	node->create_actor_nodes();
+	const TypedArray<Node> skins = node->find_children("*", "SuperdexSkin3D", true, false);
+	REQUIRE(skins.size() == 1);
+	SuperdexSkin3D *skin = Object::cast_to<SuperdexSkin3D>(skins[0]);
+
+	// One vertex per bone, at the start, middle and end of the arm. Models have Y as the up axis.
+	Array arrays;
+	arrays.resize(Mesh::ARRAY_MAX);
+	const PackedVector3Array vertices = { Vector3(0, -0.05, 0), Vector3(0.25, -0.05, 0), Vector3(0.5, -0.05, 0) };
+	arrays[Mesh::ARRAY_VERTEX] = vertices;
+	arrays[Mesh::ARRAY_BONES] = PackedInt32Array({ 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0 });
+	arrays[Mesh::ARRAY_WEIGHTS] = PackedFloat32Array({ 1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0 });
+	Ref<ArrayMesh> mesh;
+	mesh.instantiate();
+	mesh->add_surface_from_arrays(Mesh::PRIMITIVE_TRIANGLES, arrays);
+	MeshInstance3D *instance = memnew(MeshInstance3D);
+	instance->set_mesh(mesh);
+	Ref<PackedScene> model;
+	model.instantiate();
+	REQUIRE(model->pack(instance) == OK);
+	memdelete(instance);
+	skin->set_model(model);
+
+	node->set_position(Vector3(1, 2, 3));
+	SceneTree::get_singleton()->get_root()->add_child(node);
+	CHECK(skin->get_mesh() == mesh);
+	REQUIRE(skin->get_bone_count() == 3);
+	const char *links[] = { "hand_base", "hand_upper", "hand_lower" };
+	const auto check_vertices = [&]() {
+		for (int i = 0; i < 3; i++) {
+			// At rest each vertex is this far from the first link of the skinned part, and the joints are at 0, 0 and 0.5.
+			const Vector3 within_link = Vector3(i == 2 ? 0.5 : i * 0.5, 0, 0);
+			const Vector3 expected = node->get_link(links[i])->get_global_transform().xform(within_link);
+			CHECK(skin->get_global_transform().xform(skin->get_bone_transform(i).xform(vertices[i])).is_equal_approx(expected));
+		}
+	};
+	check_vertices();
+	node->get_link("hand_lower")->rotate_x(0.5);
+	node->get_link("hand_lower")->translate(Vector3(0.1, 0.2, 0.3));
+	SceneTree::get_singleton()->process(0.01);
+	check_vertices();
+	CHECK(skin->get_aabb().grow(0.0001).has_point(skin->get_bone_transform(2).xform(vertices[2])));
+
+	skin->set_model(Ref<PackedScene>());
+	CHECK(skin->get_mesh().is_null());
+	memdelete(node);
 }
 
 TEST_CASE("[SuperdexRobotics] Robots hold their pose and move to their targets") {

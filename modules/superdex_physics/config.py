@@ -49,6 +49,7 @@ def get_doc_classes():
         "SuperdexRod3D",
         "SuperdexSDFShape3D",
         "SuperdexShell3D",
+        "SuperdexSkin3D",
         "SuperdexSoft3D",
     ]
 

@@ -117,14 +117,19 @@ struct ActorCollector {
 		actors.push_back(info);
 
 		// The pose at rest. Superdex applies the initial joint positions when it creates the actor.
+		const uint32_t articulated_index = actors.size() - 1;
 		LocalVector<Transform3D> link_transforms;
+		LocalVector<Transform3D> unscaled_transforms;
+		LocalVector<int> bones;
+		PackedStringArray link_paths;
 		for (size_t i = 0; i < p_actor.links.size(); i++) {
 			const mochi::prefab::ArticulatedLinkPrefab &link = p_actor.links[i];
 			Transform3D from_joint = to_godot(p_actor.joints[i].parentLinkFromJoint);
 			Transform3D from_link = to_godot(link.parentJointFromLink);
+			const bool has_parent = link.parentLink >= 0 && link.parentLink < (int)i;
+			unscaled_transforms.push_back((has_parent ? unscaled_transforms[link.parentLink] : Transform3D()) * from_joint * from_link);
 			from_joint.origin *= info.scale;
 			from_link.origin *= info.scale;
-			const bool has_parent = link.parentLink >= 0 && link.parentLink < (int)i;
 			link_transforms.push_back((has_parent ? link_transforms[link.parentLink] : info.transform) * from_joint * from_link);
 
 			SuperdexPrefabLoader::ActorInfo link_info;
@@ -144,6 +149,11 @@ struct ActorCollector {
 				link_info.shape = String();
 			}
 			actors.push_back(link_info);
+			link_paths.push_back(link_info.path);
+			bones.push_back(i);
+		}
+		if (p_actor.skin.has_value()) {
+			SuperdexPrefabLoader::set_skin(*p_actor.skin, p_file, link_paths, unscaled_transforms, bones, actors[articulated_index]);
 		}
 	}
 
@@ -197,6 +207,22 @@ bool SuperdexPrefabLoader::get_actors(LocalVector<ActorInfo> &r_actors) const {
 void SuperdexPrefabLoader::get_articulated_layout(const mochi::prefab::ArticulatedActorPrefab &p_actor, const String &p_file, LocalVector<ActorInfo> &r_actors) {
 	ActorCollector collector{ r_actors, HashSet<String>() };
 	collector.add_articulated(p_actor, String(), p_file, Transform3D(), 1.0);
+}
+
+void SuperdexPrefabLoader::set_skin(const mochi::prefab::ArticulatedSkinPrefab &p_skin, const String &p_file, const PackedStringArray &p_link_paths, const LocalVector<Transform3D> &p_link_transforms, const LocalVector<int> &p_bones, ActorInfo &r_actor) {
+	if (p_skin.renderModelFile.empty() || p_bones.is_empty() || p_link_transforms.is_empty()) {
+		return;
+	}
+	const auto get_link = [&](int p_bone) {
+		// Links can be missing. What belongs to them follows the first one.
+		return p_bones[p_bone] >= 0 && p_bones[p_bone] < (int)p_link_transforms.size() ? p_bones[p_bone] : MAX(0, p_bones[0]);
+	};
+	r_actor.skin_model = resolve_path(to_godot_string(p_skin.renderModelFile), p_file);
+	const Transform3D transform = p_link_transforms[get_link(0)] * to_transform(p_skin.renderModelRotation, p_skin.renderModelTranslation) * Transform3D(Basis::from_scale(to_godot(p_skin.renderModelScale)));
+	for (uint32_t i = 0; i < p_bones.size(); i++) {
+		r_actor.skin_links.push_back(p_link_paths[get_link(i)]);
+		r_actor.skin_transforms.push_back(p_link_transforms[get_link(i)].affine_inverse() * transform);
+	}
 }
 
 void SuperdexPrefabLoader::get_references(const ScenePrefab &p_prefab, const String &p_path, HashSet<String> &r_prefabs, HashSet<String> &r_models, HashSet<String> &r_render_models) {

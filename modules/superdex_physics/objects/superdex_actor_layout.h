@@ -46,4 +46,9 @@ struct SuperdexActorLayout {
 	Transform3D shape_transform;
 	String render_model;
 	Transform3D render_transform;
+	// For articulated actors, a model that bends with the links. For each of its bones there's the path of a link, and
+	// where the model is within that link while the actor is at rest, before `scale`.
+	String skin_model;
+	PackedStringArray skin_links;
+	Vector<Transform3D> skin_transforms;
 };

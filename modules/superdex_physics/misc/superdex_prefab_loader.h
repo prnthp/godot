@@ -73,6 +73,9 @@ public:
 	bool get_actors(LocalVector<ActorInfo> &r_actors) const;
 	// An articulated actor and its links, at rest.
 	static void get_articulated_layout(const mochi::prefab::ArticulatedActorPrefab &p_actor, const String &p_file, LocalVector<ActorInfo> &r_actors);
+	// Adds the skin to an articulated actor. The transforms are those of all links at rest, without scale, and each bone
+	// belongs to the link with that index. Superdex places skins relative to the link of the first bone.
+	static void set_skin(const mochi::prefab::ArticulatedSkinPrefab &p_skin, const String &p_file, const PackedStringArray &p_link_paths, const LocalVector<Transform3D> &p_link_transforms, const LocalVector<int> &p_bones, ActorInfo &r_actor);
 	// All files that a single prefab refers to.
 	static void get_references(const mochi::prefab::ScenePrefab &p_prefab, const String &p_path, HashSet<String> &r_prefabs, HashSet<String> &r_models, HashSet<String> &r_render_models);
 

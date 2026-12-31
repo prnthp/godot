@@ -639,6 +639,16 @@ TEST_CASE("[SuperdexPhysics] Prefabs can refer to files next to their root folde
 	CHECK(prefab->load_file(write("scene/from_root.mochi_prefab", "../crate.mochi_prefab"), root) == OK);
 	CHECK(prefab->load_file(write("scene/from_folder.mochi_prefab", "../../crate.mochi_prefab")) == OK);
 	CHECK(prefab->get_actor_paths().has("all/crate"));
+
+	// Paths can be relative to different folders in the same prefab.
+	const Ref<FileAccess> mixed = FileAccess::open(root.path_join("scene/mixed.mochi_prefab"), FileAccess::WRITE);
+	mixed->store_string(R"({ "prefabs": [{ "name": "a", "path": "./../inner/box.mochi_prefab" }, { "name": "b", "path": "inner/box.mochi_prefab" }] })");
+	mixed->close();
+	DirAccess::make_dir_recursive_absolute(root.path_join("inner"));
+	REQUIRE(DirAccess::copy_absolute(folder.path_join("crate.mochi_prefab"), root.path_join("inner/box.mochi_prefab")) == OK);
+	REQUIRE(DirAccess::copy_absolute(folder.path_join("box.mochi.h5"), root.path_join("inner/box.mochi.h5")) == OK);
+	CHECK(prefab->load_file(root.path_join("scene/mixed.mochi_prefab")) == OK);
+	CHECK(prefab->get_actor_paths() == PackedStringArray({ "a/crate", "b/crate" }));
 }
 
 TEST_CASE("[SuperdexPhysics][SceneTree] Prefab nodes match the prefab") {

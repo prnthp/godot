@@ -82,6 +82,8 @@ public:
 	// Adds a node for every actor. Models are loaded from the root folder if it's in the project.
 	void create_actor_nodes(Node *p_owner = nullptr);
 	SuperdexActor3D *get_actor(const String &p_path) const;
+	// Returns false if the articulated actor has no skin.
+	bool get_skin(const String &p_path, SuperdexActorLayout &r_actor) const;
 
 	bool is_active() const;
 	// Moves all actors back to where they started, relative to the current transform of this node.

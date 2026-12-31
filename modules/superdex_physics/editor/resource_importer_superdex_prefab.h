@@ -42,6 +42,8 @@ public:
 	virtual void get_recognized_extensions(List<String> *p_extensions) const override;
 	virtual String get_save_extension() const override { return "scn"; }
 	virtual String get_resource_type() const override { return "PackedScene"; }
+	// Has to increase when the nodes change, so that files are imported again.
+	virtual int get_format_version() const override { return 1; }
 	// Models have to be imported first.
 	virtual int get_import_order() const override { return IMPORT_ORDER_SCENE + 1; }
 

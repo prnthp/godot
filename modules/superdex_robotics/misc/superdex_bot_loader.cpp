@@ -262,6 +262,22 @@ bool SuperdexBotLoader::get_layout(const PackedFloat64Array &p_pose, LocalVector
 		r_actors[i + 1].transform = root * transform;
 	}
 
+	if (prefab.skin.has_value()) {
+		mochi::DynamicArray<mochi::DynamicString> names;
+		PackedStringArray link_paths;
+		LocalVector<Transform3D> rest_transforms;
+		for (size_t i = 0; i < prefab.links.size(); i++) {
+			names.push_back(prefab.links[i].name);
+			link_paths.push_back(r_actors[i + 1].path);
+			rest_transforms.push_back(to_godot(prefab.links[i]._rootFromLink));
+		}
+		LocalVector<int> bones;
+		for (int link : ComputeSkinBoneLinkIndices(prefab, mochi::MakeConstSpan(names))) {
+			bones.push_back(link);
+		}
+		SuperdexPrefabLoader::set_skin(*prefab.skin, String(), link_paths, rest_transforms, bones, r_actors[0]);
+	}
+
 	HashSet<String> paths;
 	for (const mochi::prefab::NestedSoftActorPrefab &soft : prefab.nestedSoftActors) {
 		SuperdexActorLayout actor;
@@ -279,6 +295,9 @@ bool SuperdexBotLoader::get_layout(const PackedFloat64Array &p_pose, LocalVector
 		actor.shape = to_godot_string(soft.shapeFile);
 		const mochi::prefab::ModelPlacement placement = mochi::prefab::GetShapePlacement(soft, 1);
 		actor.shape_transform = to_godot(placement.transform).scaled_local(to_godot(placement.scale));
+		actor.render_model = to_godot_string(soft.renderModelFile);
+		const mochi::prefab::ModelPlacement render_placement = mochi::prefab::GetRenderModelPlacement(soft, 1);
+		actor.render_transform = to_godot(render_placement.transform).scaled_local(to_godot(render_placement.scale));
 		r_actors.push_back(actor);
 	}
 	return true;

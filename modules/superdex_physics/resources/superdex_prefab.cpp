@@ -59,18 +59,21 @@ static bool needs_own_folder(const String &p_path, const String &p_root) {
 	if (folder == p_root || !error.IsOK()) {
 		return false;
 	}
-	HashSet<String> prefabs;
-	HashSet<String> models;
-	HashSet<String> render_models;
-	SuperdexPrefabLoader::get_references(prefab, p_path.get_file(), prefabs, models, render_models);
-	for (const HashSet<String> *paths : { &prefabs, &models }) {
-		for (const String &path : *paths) {
-			if (path.begins_with("../") && !FileAccess::exists(p_root.path_join(path)) && FileAccess::exists(folder.path_join(path))) {
-				return true;
+	const auto has_all_files = [&](const String &p_folder) {
+		HashSet<String> prefabs;
+		HashSet<String> models;
+		HashSet<String> render_models;
+		SuperdexPrefabLoader::get_references(prefab, p_path.trim_prefix(p_folder.path_join("")), prefabs, models, render_models);
+		for (const HashSet<String> *paths : { &prefabs, &models }) {
+			for (const String &path : *paths) {
+				if (!FileAccess::exists(p_folder.path_join(path))) {
+					return false;
+				}
 			}
 		}
-	}
-	return false;
+		return true;
+	};
+	return !has_all_files(p_root) && has_all_files(folder);
 }
 
 Error SuperdexPrefab::load_file(const String &p_path, const String &p_root) {

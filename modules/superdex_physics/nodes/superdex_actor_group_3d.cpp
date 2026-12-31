@@ -34,6 +34,7 @@
 #include "../superdex_physics_server_3d.h"
 #include "superdex_articulation_3d.h"
 #include "superdex_deformable_3d.h"
+#include "superdex_skin_3d.h"
 
 #include "core/config/engine.h"
 #include "core/io/resource_loader.h"
@@ -93,6 +94,12 @@ void SuperdexActorGroup3D::create_actor_nodes(Node *p_owner) {
 		return existing;
 	};
 
+	const auto load_model = [&](const String &p_path) {
+		const String root = get_root_path();
+		const String path = root.is_empty() || p_path.is_empty() ? String() : root.path_join(p_path).simplify_path();
+		return !path.is_empty() && ResourceLoader::exists(path) ? Ref<PackedScene>(ResourceLoader::load(path)) : Ref<PackedScene>();
+	};
+
 	HashMap<String, Ref<Mesh>> collision_meshes;
 	for (const SuperdexActorLayout &actor : actors) {
 		SuperdexActor3D *node = nullptr;
@@ -110,12 +117,15 @@ void SuperdexActorGroup3D::create_actor_nodes(Node *p_owner) {
 		node->set_transform(transforms[parent_path].affine_inverse() * transform);
 		nodes[actor.path] = node;
 		transforms[actor.path] = transform;
+		if (!actor.skin_model.is_empty()) {
+			SuperdexSkin3D *skin = memnew(SuperdexSkin3D);
+			skin->set_model(load_model(actor.skin_model));
+			add_node(node, skin, "Skin");
+		}
 
-		const String root = get_root_path();
-		const String render_model_path = root.is_empty() || actor.render_model.is_empty() ? String() : root.path_join(actor.render_model).simplify_path();
-		if (!render_model_path.is_empty() && ResourceLoader::exists(render_model_path)) {
-			const Ref<PackedScene> scene = ResourceLoader::load(render_model_path);
-			Node3D *model = scene.is_valid() ? Object::cast_to<Node3D>(scene->instantiate(p_owner != nullptr ? PackedScene::GEN_EDIT_STATE_INSTANCE : PackedScene::GEN_EDIT_STATE_DISABLED)) : nullptr;
+		const Ref<PackedScene> scene = load_model(actor.render_model);
+		if (scene.is_valid()) {
+			Node3D *model = Object::cast_to<Node3D>(scene->instantiate(p_owner != nullptr ? PackedScene::GEN_EDIT_STATE_INSTANCE : PackedScene::GEN_EDIT_STATE_DISABLED));
 			if (model != nullptr) {
 				// glTF files have Y as the up axis.
 				add_node(node, model, "Model");
@@ -161,6 +171,20 @@ SuperdexActor3D *SuperdexActorGroup3D::get_actor(const String &p_path) const {
 	_find_actor_nodes(const_cast<SuperdexActorGroup3D *>(this), nodes);
 	SuperdexActor3D **node = nodes.getptr(p_path);
 	return node != nullptr ? *node : nullptr;
+}
+
+bool SuperdexActorGroup3D::get_skin(const String &p_path, SuperdexActorLayout &r_actor) const {
+	LocalVector<SuperdexActorLayout> actors;
+	if (!has_source() || !get_layout(actors)) {
+		return false;
+	}
+	for (const SuperdexActorLayout &actor : actors) {
+		if (actor.path == p_path && !actor.skin_model.is_empty()) {
+			r_actor = actor;
+			return true;
+		}
+	}
+	return false;
 }
 
 /* Simulation */

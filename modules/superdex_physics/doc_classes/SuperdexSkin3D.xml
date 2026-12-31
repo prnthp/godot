@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexSkin3D" inherits="GeometryInstance3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Shows the skin of a robot or articulation that is simulated by Superdex.
+	</brief_description>
+	<description>
+		Bends a mesh with several links at once, such as a glove that covers a whole hand. Importing a robot or prefab with a skin adds this node automatically. It has to be a child of the [SuperdexArticulation3D] that the skin belongs to.
+		The links that the bones of the model follow are defined by the robot or prefab, in the order of the joints in the glTF file. The skeleton and pose that are part of the model aren't used.
+		[b]Note:[/b] This node only affects what a robot looks like. Contact with a skin is a part of the robot itself.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="get_mesh" qualifiers="const">
+			<return type="Mesh" />
+			<description>
+				Returns the mesh from [member model], or [code]null[/code] if this node isn't inside the scene tree or has nothing to show.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="model" type="PackedScene" setter="set_model" getter="get_model">
+			The scene with the mesh, which needs bone weights. Only the first mesh that has them is used.
+		</member>
+	</members>
+</class>

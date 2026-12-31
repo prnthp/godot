@@ -56,4 +56,20 @@ PackedVector3Array get_link_positions(const Ref<SuperdexBot> &p_bot, const Packe
 	return positions;
 }
 
+PackedStringArray get_skin_links(const Ref<SuperdexBot> &p_bot, const PackedFloat64Array &p_pose, Vector<Transform3D> &r_transforms) {
+	LocalVector<SuperdexActorLayout> actors;
+	p_bot->get_loader()->get_layout(p_pose, actors);
+	PackedStringArray names;
+	const SuperdexActorLayout &robot = actors[0];
+	for (int i = 0; i < robot.skin_links.size(); i++) {
+		for (const SuperdexActorLayout &actor : actors) {
+			if (actor.path == robot.skin_links[i]) {
+				names.push_back(actor.path.get_file());
+				r_transforms.push_back(actor.transform.scaled_local(Vector3(1, 1, 1) * actor.scale) * robot.skin_transforms[i]);
+			}
+		}
+	}
+	return names;
+}
+
 } // namespace TestSuperdexRobotics
