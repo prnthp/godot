@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexSDFShape3D" inherits="Shape3D" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A 3D shape that collides with its actual surface, even if it's concave and moving.
+	</brief_description>
+	<description>
+		A collision shape for Superdex physics that uses a signed distance field (SDF), which stores the distance to the surface of a [SuperdexModel]. Unlike [ConcavePolygonShape3D] in most physics engines, it works on moving bodies such as [RigidBody3D], and it has an inside, so that thin or fast objects don't pass through as easily.
+		Scaling the shape by the same amount along each axis keeps the baked SDF. Any other scale means that it has to be baked again when the game runs.
+		If another physics engine is in use, this behaves like a [ConcavePolygonShape3D].
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="model" type="SuperdexModel" setter="set_model" getter="get_model">
+			The model to collide with. It should have a baked SDF, see [method SuperdexModel.has_sdf]. Otherwise the SDF is baked while the game runs.
+		</member>
+	</members>
+</class>

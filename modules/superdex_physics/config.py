@@ -31,3 +31,15 @@ def can_build(env, platform):
 def configure(env):
     with open(os.path.join(get_stage_dir(env), "build_info.json"), encoding="utf-8") as f:
         env["superdex_libraries"] = json.load(f)["libraries"]
+
+
+def get_doc_classes():
+    return [
+        "ResourceImporterSuperdexModel",
+        "SuperdexModel",
+        "SuperdexSDFShape3D",
+    ]
+
+
+def get_doc_path():
+    return "doc_classes"

@@ -30,35 +30,213 @@
 
 #include "superdex_space_3d.h"
 
+#include "../misc/superdex_conversions.h"
+#include "../objects/superdex_body_3d.h"
 #include "../superdex_context.h"
+#include "../superdex_project_settings.h"
 
 #include "core/error/error_macros.h"
-
-#include <mochi_physics/mochi_physics.h>
+#include "core/os/os.h"
 
 SuperdexSpace3D::~SuperdexSpace3D() {
+	if (stepping) {
+		step_finished.wait();
+	}
+	while (!bodies.is_empty()) {
+		bodies.begin()->value->set_space(nullptr);
+	}
 	// Destroying the context also destroys its scenes.
 	if (scene != nullptr && SuperdexContext::get() != nullptr) {
-		SuperdexContext::get()->DestroyScene(scene);
+		SuperdexContext::get()->DestroyAsyncScene(scene);
 	}
 }
 
-mochi::Scene *SuperdexSpace3D::get_scene() {
-	if (scene == nullptr) {
-		ERR_FAIL_NULL_V(SuperdexContext::get(), nullptr);
-		scene = SuperdexContext::get()->CreateScene("Godot space");
-		ERR_FAIL_NULL_V_MSG(scene, nullptr, "Failed to create a Superdex scene.");
+void SuperdexSpace3D::set_param(PS3DE::AreaParameter p_param, const Variant &p_value) {
+	switch (p_param) {
+		case PS3DE::AREA_PARAM_GRAVITY: {
+			gravity = p_value;
+			gravity_changed = true;
+		} break;
+		case PS3DE::AREA_PARAM_GRAVITY_VECTOR: {
+			gravity_direction = p_value;
+			gravity_changed = true;
+		} break;
+		case PS3DE::AREA_PARAM_LINEAR_DAMP: {
+			linear_damp = p_value;
+		} break;
+		case PS3DE::AREA_PARAM_ANGULAR_DAMP: {
+			angular_damp = p_value;
+		} break;
+		default: {
+			return;
+		}
 	}
-	return scene;
+	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
+		E.value->environment_changed();
+	}
+}
+
+Variant SuperdexSpace3D::get_param(PS3DE::AreaParameter p_param) const {
+	switch (p_param) {
+		case PS3DE::AREA_PARAM_GRAVITY:
+			return gravity;
+		case PS3DE::AREA_PARAM_GRAVITY_VECTOR:
+			return gravity_direction;
+		case PS3DE::AREA_PARAM_LINEAR_DAMP:
+			return linear_damp;
+		case PS3DE::AREA_PARAM_ANGULAR_DAMP:
+			return angular_damp;
+		default:
+			return Variant();
+	}
+}
+
+void SuperdexSpace3D::add_body(SuperdexBody3D *p_body) {
+	bodies.insert(p_body->get_rid(), p_body);
+	changed_bodies.insert(p_body);
+}
+
+void SuperdexSpace3D::remove_body(SuperdexBody3D *p_body) {
+	bodies.erase(p_body->get_rid());
+	changed_bodies.erase(p_body);
+	updated_bodies.erase(p_body->get_rid());
+	if (scene != nullptr) {
+		removed_bodies.push_back(p_body->get_rid());
+	}
+}
+
+void SuperdexSpace3D::body_changed(SuperdexBody3D *p_body) {
+	changed_bodies.insert(p_body);
+}
+
+int SuperdexSpace3D::get_active_body_count() const {
+	int count = 0;
+	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
+		if (E.value->is_dynamic() && !E.value->is_sleeping()) {
+			count++;
+		}
+	}
+	return count;
+}
+
+void SuperdexSpace3D::_apply_results() {
+	stepping = false;
+	steps_finished++;
+	last_step = step_data.tick_duration;
+
+	for (const SuperdexBodyState &state : states) {
+		SuperdexBody3D **body = bodies.getptr(state.body);
+		if (body != nullptr) {
+			(*body)->apply_state(state);
+			updated_bodies.insert(state.body);
+		}
+	}
+	states.clear();
+}
+
+void SuperdexSpace3D::wait_for_step() {
+	if (stepping) {
+		step_finished.wait();
+		_apply_results();
+	}
+}
+
+void SuperdexSpace3D::sync() {
+	if (!SuperdexProjectSettings::async_stepping) {
+		wait_for_step();
+	} else if (stepping && step_finished.try_wait()) {
+		_apply_results();
+	}
 }
 
 void SuperdexSpace3D::step(double p_step) {
-	mochi::Scene *current_scene = get_scene();
-	if (current_scene != nullptr) {
-		current_scene->Step(p_step);
+	if (p_step <= 0.0) {
+		return;
 	}
+	ticks_since_step++;
+	sync();
+	if (stepping) {
+		return;
+	}
+
+	if (scene == nullptr) {
+		// Not created earlier, because spaces can be created on any thread.
+		mochi::Context *context = SuperdexContext::get();
+		ERR_FAIL_NULL(context);
+		mochi::Error error;
+		scene = context->CreateAsyncScenePaused("Godot space", error);
+		ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Failed to create a Superdex scene: %s", error.GetDescription()));
+	}
+
+	// Several ticks can come at once when the frame rate is low.
+	constexpr int MAX_TICKS = 8;
+	const double affordable_ticks = tick_cost > 0.0 ? ticks_since_step * p_step / tick_cost : 1.0;
+	step_data.tick_duration = p_step;
+	step_data.ticks = MIN(ticks_since_step, (int)CLAMP(affordable_ticks, 1.0, MAX_TICKS));
+	ticks_skipped += ticks_since_step - step_data.ticks;
+	step_data.substeps = SuperdexProjectSettings::substeps;
+	step_data.removed_bodies = removed_bodies;
+	removed_bodies.clear();
+	step_data.callbacks = callbacks;
+	callbacks.clear();
+	if (gravity_changed) {
+		gravity_changed = false;
+		step_data.callbacks.push_back([gravity_vector = to_superdex(get_gravity())](mochi::Scene *p_scene) {
+			p_scene->SetGravity(gravity_vector);
+		});
+	}
+	if (integration_method != SuperdexProjectSettings::integration_method) {
+		integration_method = SuperdexProjectSettings::integration_method;
+		step_data.callbacks.push_back([method = (mochi::IntegrationMethod)integration_method](mochi::Scene *p_scene) {
+			mochi::Error error;
+			mochi::SolverParams params = p_scene->GetSolverParams();
+			params.integrationMethod = method;
+			p_scene->SetSolverParams(params, error);
+			ERR_FAIL_COND_MSG(!error.IsOK(), vformat("Failed to set the Superdex integration method: %s", error.GetDescription()));
+		});
+	}
+
+	const HashSet<SuperdexBody3D *> changed(changed_bodies);
+	changed_bodies.clear();
+	step_data.bodies.clear();
+	step_data.bodies.resize(changed.size());
+	uint32_t index = 0;
+	for (SuperdexBody3D *body : changed) {
+		body->fill_command(step_data.bodies[index++], ticks_since_step);
+	}
+	ticks_since_step = 0;
+
+	// The scene stays paused, so that it only advances when a tick tells it to.
+	stepping = true;
+	scene->QueueCommand([this](mochi::Scene *p_scene) {
+		const uint64_t start = OS::get_singleton()->get_ticks_usec();
+		simulation.run(p_scene, step_data, states);
+		tick_cost = (OS::get_singleton()->get_ticks_usec() - start) / 1'000'000.0 / step_data.ticks;
+		step_finished.post();
+	});
 }
 
-double SuperdexSpace3D::get_last_step() const {
-	return scene != nullptr ? scene->GetLastTimeStep() : 0.0;
+void SuperdexSpace3D::call_queries() {
+	// Look them up again for every call, because callbacks can remove bodies.
+	LocalVector<RID> integrated;
+	for (const KeyValue<RID, SuperdexBody3D *> &E : bodies) {
+		if (E.value->has_force_integration_callback() && E.value->is_dynamic() && !E.value->is_sleeping()) {
+			integrated.push_back(E.key);
+		}
+	}
+	for (const RID &body_rid : integrated) {
+		SuperdexBody3D **body = bodies.getptr(body_rid);
+		if (body != nullptr) {
+			(*body)->call_force_integration();
+		}
+	}
+
+	const HashSet<RID> updated(updated_bodies);
+	updated_bodies.clear();
+	for (const RID &body_rid : updated) {
+		SuperdexBody3D **body = bodies.getptr(body_rid);
+		if (body != nullptr) {
+			(*body)->call_state_sync();
+		}
+	}
 }

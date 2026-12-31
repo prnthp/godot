@@ -30,34 +30,90 @@
 
 #pragma once
 
-#include "core/math/vector3.h"
-#include "core/templates/rid.h"
+#include "superdex_simulation.h"
+
+#include "core/os/semaphore.h"
 
 namespace mochi {
-class Scene;
+class AsyncScene;
 } // namespace mochi
 
+class SuperdexBody3D;
+
 // A Godot physics space, simulated by one Superdex scene.
+//
+// Every physics tick sends the changes since the last step to the simulation, which steps on one of
+// Superdex's threads. When it's done, the results are copied back at the start of a tick. A tick that
+// finds the previous step still running waits for it, unless stepping is async: then the next step makes
+// up for it, as far as the simulation is fast enough for that. Otherwise the simulation slows down, but
+// the game doesn't. Both give the same results as long as every tick finds the previous step finished.
 class SuperdexSpace3D {
 	RID rid;
-	mochi::Scene *scene = nullptr;
 	bool active = false;
+
+	mochi::AsyncScene *scene = nullptr;
+	SuperdexSimulation simulation;
+	// Only touched by the simulation while a step is running.
+	SuperdexStep step_data;
+	LocalVector<SuperdexBodyState> states;
+	bool stepping = false;
+	Semaphore step_finished;
+
+	double last_step = 0.0;
+	int ticks_since_step = 0;
+	uint64_t steps_finished = 0;
+	uint64_t ticks_skipped = 0;
+	// How long the simulation took for one tick, in seconds.
+	double tick_cost = 0.0;
+
+	Vector3 gravity_direction = Vector3(0, -1, 0);
+	real_t gravity = 9.8;
+	real_t linear_damp = 0.0;
+	real_t angular_damp = 0.0;
+	bool gravity_changed = true;
+	int integration_method = 0;
+
+	HashMap<RID, SuperdexBody3D *> bodies;
+	HashSet<SuperdexBody3D *> changed_bodies;
+	LocalVector<RID> removed_bodies;
+	// Bodies with new results that the game doesn't know about yet.
+	HashSet<RID> updated_bodies;
+	LocalVector<std::function<void(mochi::Scene *)>> callbacks;
+
+	void _apply_results();
 
 public:
 	~SuperdexSpace3D();
 
 	void set_rid(RID p_rid) { rid = p_rid; }
 	RID get_rid() const { return rid; }
-
 	void set_active(bool p_active) { active = p_active; }
 	bool is_active() const { return active; }
 
-	// The scene is created on first use, because spaces can be created on any thread, but Superdex
-	// may only be used on the server's thread.
-	mochi::Scene *get_scene();
+	void set_param(PS3DE::AreaParameter p_param, const Variant &p_value);
+	Variant get_param(PS3DE::AreaParameter p_param) const;
+	Vector3 get_gravity() const { return gravity_direction * gravity; }
+	real_t get_linear_damp() const { return linear_damp; }
+	real_t get_angular_damp() const { return angular_damp; }
+
+	void add_body(SuperdexBody3D *p_body);
+	void remove_body(SuperdexBody3D *p_body);
+	void body_changed(SuperdexBody3D *p_body);
+	int get_active_body_count() const;
+
+	// Runs a function on the simulation's thread at the start of the next step. This is how other
+	// modules can add their own actors.
+	void queue_callback(const std::function<void(mochi::Scene *)> &p_callback) { callbacks.push_back(p_callback); }
 
 	void step(double p_step);
+	// Copies the results of the last step if it finished.
+	void sync();
+	void wait_for_step();
+	void call_queries();
 
-	// Duration of the last step that Superdex took, or 0 if there was none.
-	double get_last_step() const;
+	// Duration of a tick, or 0 if no step finished yet.
+	double get_last_step() const { return last_step; }
+	uint64_t get_steps_finished() const { return steps_finished; }
+	// Ticks that the simulation was too slow for.
+	uint64_t get_ticks_skipped() const { return ticks_skipped; }
 };

@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="SuperdexModel" inherits="Resource" api_type="core" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		A physics model from SuperDex Studio, or baked from a mesh.
+	</brief_description>
+	<description>
+		Holds a collision mesh and usually its signed distance field (SDF), in the format of SuperDex Studio. Files with the [code].mochi.h5[/code] extension are imported as this type. Use it with [SuperdexSDFShape3D] to collide with it.
+	</description>
+	<tutorials>
+	</tutorials>
+	<methods>
+		<method name="bake_sdf">
+			<return type="int" enum="Error" />
+			<param index="0" name="cell_size" type="float" default="0.0" />
+			<description>
+				Bakes the SDF again. If [param cell_size] is [code]0[/code], it's chosen from the size of the mesh and its triangles. Smaller cells are more accurate, but baking and loading take longer. The size is limited so that there are never more than 2 million cells.
+			</description>
+		</method>
+		<method name="create_from_faces">
+			<return type="int" enum="Error" />
+			<param index="0" name="faces" type="PackedVector3Array" />
+			<param index="1" name="cell_size" type="float" default="0.0" />
+			<description>
+				Creates the model from triangles, in the same format as [method ConcavePolygonShape3D.set_faces] and with the same winding order, and bakes its SDF. An SDF needs an inside, so parts that aren't closed are thickened behind their front side.
+			</description>
+		</method>
+		<method name="create_from_mesh">
+			<return type="int" enum="Error" />
+			<param index="0" name="mesh" type="Mesh" />
+			<param index="1" name="cell_size" type="float" default="0.0" />
+			<description>
+				Creates the model from a [Mesh], see [method create_from_faces].
+			</description>
+		</method>
+		<method name="get_aabb" qualifiers="const">
+			<return type="AABB" />
+			<description>
+				Returns the bounding box of the mesh.
+			</description>
+		</method>
+		<method name="get_data" qualifiers="const">
+			<return type="PackedByteArray" />
+			<description>
+				Returns the contents of the model in the [code].mochi.h5[/code] format.
+			</description>
+		</method>
+		<method name="get_element_type" qualifiers="const">
+			<return type="int" enum="SuperdexModel.ElementType" />
+			<description>
+				Returns what the mesh is made of.
+			</description>
+		</method>
+		<method name="get_sdf_cell_size" qualifiers="const">
+			<return type="float" />
+			<description>
+				Returns the distance between two samples of the SDF in meters, or [code]0[/code] if there is none.
+			</description>
+		</method>
+		<method name="get_sdf_surface_faces" qualifiers="const">
+			<return type="PackedVector3Array" />
+			<description>
+				Returns the triangles of the surface that the SDF describes, which is what other bodies collide with. Compare it with [method get_surface_faces] to see if the cells are small enough.
+			</description>
+		</method>
+		<method name="get_surface_faces" qualifiers="const">
+			<return type="PackedVector3Array" />
+			<description>
+				Returns the triangles on the outside of the mesh.
+			</description>
+		</method>
+		<method name="has_sdf" qualifiers="const">
+			<return type="bool" />
+			<description>
+				Returns [code]true[/code] if the model has a baked SDF.
+			</description>
+		</method>
+		<method name="load_file">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<param index="1" name="convert_to_y_up" type="bool" default="true" />
+			<description>
+				Loads a [code].mochi.h5[/code] file. SuperDex Studio uses Z as the up axis, so the model is rotated if [param convert_to_y_up] is [code]true[/code].
+			</description>
+		</method>
+		<method name="save_file" qualifiers="const">
+			<return type="int" enum="Error" />
+			<param index="0" name="path" type="String" />
+			<description>
+				Saves the model as a [code].mochi.h5[/code] file.
+			</description>
+		</method>
+		<method name="set_data">
+			<return type="void" />
+			<param index="0" name="data" type="PackedByteArray" />
+			<description>
+				Replaces the model with the contents of a [code].mochi.h5[/code] file.
+			</description>
+		</method>
+	</methods>
+	<members>
+		<member name="bake" type="Callable" setter="" getter="_get_bake_button" default="Callable()">
+			Bakes [member source_mesh], or the existing mesh if that's empty. This is a button in the inspector.
+		</member>
+		<member name="cell_size" type="float" setter="set_cell_size" getter="get_cell_size" default="0.0">
+			The cell size for [member bake] in meters. If [code]0[/code], it's chosen automatically.
+		</member>
+		<member name="source_mesh" type="Mesh" setter="set_source_mesh" getter="get_source_mesh">
+			The mesh for [member bake]. It isn't saved.
+		</member>
+	</members>
+	<constants>
+		<constant name="ELEMENT_NONE" value="0" enum="ElementType">
+			The model is empty.
+		</constant>
+		<constant name="ELEMENT_LINES" value="2" enum="ElementType">
+			Lines, for rods and cables.
+		</constant>
+		<constant name="ELEMENT_TRIANGLES" value="3" enum="ElementType">
+			Triangles, for rigid bodies and cloth.
+		</constant>
+		<constant name="ELEMENT_TETRAHEDRA" value="4" enum="ElementType">
+			Tetrahedra, for soft bodies. Rigid bodies only use the outside.
+		</constant>
+	</constants>
+</class>

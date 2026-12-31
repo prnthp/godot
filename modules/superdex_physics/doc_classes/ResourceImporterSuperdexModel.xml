@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<class name="ResourceImporterSuperdexModel" inherits="ResourceImporter" api_type="editor" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="../../../doc/class.xsd">
+	<brief_description>
+		Imports a physics model from SuperDex Studio.
+	</brief_description>
+	<description>
+		Imports [code].mochi.h5[/code] files as [SuperdexModel]. Other files with the [code].h5[/code] extension can't be imported.
+	</description>
+	<tutorials>
+	</tutorials>
+	<members>
+		<member name="convert_to_y_up" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], rotates the model from SuperDex Studio's up axis, which is Z, to Godot's, which is Y.
+		</member>
+		<member name="sdf/bake" type="int" setter="" getter="" default="1">
+			Whether to bake a signed distance field. Studio normally does this already.
+		</member>
+		<member name="sdf/cell_size" type="float" setter="" getter="" default="0.0">
+			The size of the cells in meters if the SDF is baked during import. If [code]0[/code], it's chosen automatically.
+		</member>
+	</members>
+</class>

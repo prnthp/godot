@@ -30,12 +30,27 @@
 
 #include "register_types.h"
 
+#include "resources/superdex_model.h"
+#include "resources/superdex_sdf_shape_3d.h"
 #include "superdex_physics_server_3d.h"
+#include "superdex_project_settings.h"
 
 #include "core/config/project_settings.h"
 #include "core/object/callable_mp.h"
+#include "core/object/class_db.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "servers/physics_3d/physics_server_3d_wrap_mt.h"
+
+#ifdef TOOLS_ENABLED
+#include "editor/editor_node.h"
+#include "editor/resource_importer_superdex_model.h"
+
+static void initialize_editor() {
+	Ref<ResourceImporterSuperdexModel> model_importer;
+	model_importer.instantiate();
+	ResourceFormatImporter::get_singleton()->add_importer(model_importer);
+}
+#endif
 
 static PhysicsServer3D *create_superdex_physics_server() {
 #ifdef THREADS_ENABLED
@@ -48,11 +63,21 @@ static PhysicsServer3D *create_superdex_physics_server() {
 }
 
 void initialize_superdex_physics_module(ModuleInitializationLevel p_level) {
-	if (p_level != MODULE_INITIALIZATION_LEVEL_SERVERS) {
-		return;
+	if (p_level == MODULE_INITIALIZATION_LEVEL_SERVERS) {
+		PhysicsServer3DManager::get_singleton()->register_server(SuperdexPhysicsServer3D::SERVER_NAME, callable_mp_static(&create_superdex_physics_server));
+		SuperdexProjectSettings::register_settings();
 	}
-
-	PhysicsServer3DManager::get_singleton()->register_server(SuperdexPhysicsServer3D::SERVER_NAME, callable_mp_static(&create_superdex_physics_server));
+	if (p_level == MODULE_INITIALIZATION_LEVEL_SCENE) {
+		// These also work with other physics engines, so that a project can switch between them.
+		GDREGISTER_CLASS(SuperdexModel);
+		GDREGISTER_CLASS(SuperdexSDFShape3D);
+	}
+#ifdef TOOLS_ENABLED
+	if (p_level == MODULE_INITIALIZATION_LEVEL_EDITOR) {
+		GDREGISTER_CLASS(ResourceImporterSuperdexModel);
+		EditorNode::add_init_callback(initialize_editor);
+	}
+#endif
 }
 
 void uninitialize_superdex_physics_module(ModuleInitializationLevel p_level) {

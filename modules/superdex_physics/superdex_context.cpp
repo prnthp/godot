@@ -30,6 +30,8 @@
 
 #include "superdex_context.h"
 
+#include "shapes/superdex_geometry.h"
+
 #include "core/error/error_macros.h"
 #include "core/string/print_string.h"
 #include "core/variant/variant.h"
@@ -68,6 +70,7 @@ bool SuperdexContext::create() {
 
 void SuperdexContext::destroy() {
 	if (context != nullptr) {
+		SuperdexGeometry::release_all_handles();
 		mochi::DestroyContext(context);
 		context = nullptr;
 	}

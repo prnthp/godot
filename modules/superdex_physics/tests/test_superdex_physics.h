@@ -30,61 +30,563 @@
 
 #pragma once
 
+#include "../objects/superdex_body_3d.h"
+#include "../resources/superdex_sdf_shape_3d.h"
 #include "../superdex_context.h"
 #include "../superdex_physics_server_3d.h"
+#include "../superdex_project_settings.h"
 
+#include "core/object/callable_mp.h"
+#include "core/os/os.h"
+#include "scene/resources/3d/primitive_meshes.h"
 #include "servers/physics_3d/physics_server_3d_manager.h"
 #include "tests/test_macros.h"
+#include "tests/test_utils.h"
 
 namespace TestSuperdexPhysics {
+
+constexpr real_t STEP = 1.0 / 60.0;
+
+// A server with one active space.
+struct World {
+	SuperdexPhysicsServer3D *server = nullptr;
+	RID space;
+	LocalVector<RID> rids;
+	bool was_async = SuperdexProjectSettings::async_stepping;
+
+	explicit World(bool p_async = false) {
+		SuperdexProjectSettings::async_stepping = p_async;
+		server = memnew(SuperdexPhysicsServer3D);
+		ERR_PRINT_OFF;
+		server->init();
+		ERR_PRINT_ON;
+		space = server->space_create();
+		server->space_set_active(space, true);
+	}
+
+	~World() {
+		for (const RID &rid : rids) {
+			server->free_rid(rid);
+		}
+		server->free_rid(space);
+		server->finish();
+		memdelete(server);
+		SuperdexProjectSettings::async_stepping = was_async;
+	}
+
+	SuperdexSpace3D *get_space() const { return server->get_space(space); }
+
+	RID add_shape(RID p_shape, const Variant &p_data) {
+		server->shape_set_data(p_shape, p_data);
+		rids.push_back(p_shape);
+		return p_shape;
+	}
+	RID add_box(const Vector3 &p_size) { return add_shape(server->box_shape_create(), p_size * 0.5); }
+	RID add_sphere(real_t p_radius) { return add_shape(server->sphere_shape_create(), p_radius); }
+
+	RID add_body(PS3DE::BodyMode p_mode, RID p_shape, const Vector3 &p_position = Vector3()) {
+		const RID body = server->body_create();
+		server->body_set_mode(body, p_mode);
+		if (p_shape.is_valid()) {
+			server->body_add_shape(body, p_shape);
+		}
+		server->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), p_position));
+		server->body_set_space(body, space);
+		rids.push_back(body);
+		return body;
+	}
+	RID add_ground() { return add_body(PS3DE::BODY_MODE_STATIC, add_shape(server->world_boundary_shape_create(), Plane(0, 1, 0, 0))); }
+
+	Transform3D get_transform(RID p_body) const { return server->body_get_state(p_body, PS3DE::BODY_STATE_TRANSFORM); }
+	Vector3 get_position(RID p_body) const { return get_transform(p_body).origin; }
+	Vector3 get_velocity(RID p_body) const { return server->body_get_state(p_body, PS3DE::BODY_STATE_LINEAR_VELOCITY); }
+	Vector3 get_spin(RID p_body) const { return server->body_get_state(p_body, PS3DE::BODY_STATE_ANGULAR_VELOCITY); }
+
+	void step(int p_count = 1) {
+		for (int i = 0; i < p_count; i++) {
+			server->flush_queries();
+			server->step(STEP);
+			get_space()->wait_for_step();
+		}
+	}
+};
 
 TEST_CASE("[SuperdexPhysics] Server can be selected") {
 	CHECK(PhysicsServer3DManager::get_singleton()->find_server_id(SuperdexPhysicsServer3D::SERVER_NAME) != -1);
 }
 
 TEST_CASE("[SuperdexPhysics] Only active spaces are stepped") {
-	SuperdexPhysicsServer3D *server = memnew(SuperdexPhysicsServer3D);
-	ERR_PRINT_OFF;
-	server->init();
-	ERR_PRINT_ON;
-	REQUIRE(SuperdexContext::get() != nullptr);
+	World world;
+	const RID inactive = world.server->space_create();
+	CHECK(world.server->space_is_active(world.space));
+	CHECK_FALSE(world.server->space_is_active(inactive));
 
-	const RID active = server->space_create();
-	const RID inactive = server->space_create();
-	server->space_set_active(active, true);
-	CHECK(server->space_is_active(active));
-	CHECK_FALSE(server->space_is_active(inactive));
+	world.step();
+	CHECK(world.get_space()->get_last_step() == doctest::Approx(STEP));
+	CHECK(world.server->get_space(inactive)->get_last_step() == 0.0);
 
-	server->step(1.0 / 60.0);
-	CHECK(server->get_space(active)->get_last_step() == doctest::Approx(1.0 / 60.0));
-	CHECK(server->get_space(inactive)->get_last_step() == 0.0);
-
-	server->set_active(false);
-	server->step(1.0 / 30.0);
-	CHECK(server->get_space(active)->get_last_step() == doctest::Approx(1.0 / 60.0));
-
-	server->free_rid(active);
-	server->free_rid(inactive);
-	server->finish();
-	CHECK(SuperdexContext::get() == nullptr);
-	memdelete(server);
+	world.server->set_active(false);
+	world.step();
+	CHECK(world.get_space()->get_steps_finished() == 1);
+	world.server->free_rid(inactive);
 }
 
-void check_sdf_model_round_trip_and_contact(SuperdexSpace3D *p_space);
+TEST_CASE("[SuperdexPhysics] Free fall is the same with and without async stepping") {
+	Vector3 positions[2];
+	for (int i = 0; i < 2; i++) {
+		World world(i == 1);
+		const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(1, 10, 2));
+		world.step(30);
+		positions[i] = world.get_position(body);
+		CHECK(world.get_velocity(body).y == doctest::Approx(-9.8 * 0.5).epsilon(0.001));
+		CHECK(world.get_space()->get_steps_finished() == 30);
+		CHECK(world.get_space()->get_ticks_skipped() == 0);
+	}
+	CHECK(positions[0].y == doctest::Approx(10.0 - 9.8 * STEP * STEP * 30 * 31 / 2).epsilon(0.001));
+	CHECK(positions[0] == positions[1]);
+}
 
-TEST_CASE("[SuperdexPhysics] Baked SDF survives a .mochi.h5 round trip and collides") {
-	SuperdexPhysicsServer3D *server = memnew(SuperdexPhysicsServer3D);
-	ERR_PRINT_OFF;
-	server->init();
-	ERR_PRINT_ON;
+TEST_CASE("[SuperdexPhysics] Async stepping catches up with ticks that come too fast") {
+	World world(true);
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(0, 100, 0));
+	world.step(2);
+	// Two ticks per frame, like a game that runs at 30 FPS.
+	for (int i = 0; i < 15; i++) {
+		world.server->step(STEP);
+		world.server->step(STEP);
+		OS::get_singleton()->delay_usec(5000);
+		world.server->sync();
+	}
+	world.step(2);
+	CHECK(world.get_space()->get_ticks_skipped() == 0);
+	CHECK(world.get_velocity(body).y == doctest::Approx(-9.8 * STEP * 34).epsilon(0.001));
+}
 
-	const RID space = server->space_create();
-	server->space_set_active(space, true);
-	check_sdf_model_round_trip_and_contact(server->get_space(space));
+TEST_CASE("[SuperdexPhysics] Results of a running step don't undo later changes") {
+	World world(true);
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(0, 10, 0));
+	const RID removed = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(1, 1, 1)), Vector3(5, 10, 0));
+	world.step(5);
 
-	server->free_rid(space);
-	server->finish();
-	memdelete(server);
+	world.server->step(STEP);
+	world.server->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, 50, 0)));
+	world.server->body_set_state(body, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3(3, 0, 0));
+	world.server->body_set_space(removed, RID());
+	world.get_space()->wait_for_step();
+	CHECK(world.get_position(body) == Vector3(0, 50, 0));
+	CHECK(world.get_velocity(body) == Vector3(3, 0, 0));
+
+	world.step();
+	CHECK(world.get_position(body).x == doctest::Approx(3.0 * STEP).epsilon(0.001));
+	CHECK(world.get_position(body).y == doctest::Approx(50.0).epsilon(0.001));
+}
+
+TEST_CASE("[SuperdexPhysics] Every shape comes to rest on every kind of ground") {
+	World world;
+	PhysicsServer3D *server = world.server;
+
+	Dictionary capsule;
+	capsule["radius"] = 0.3;
+	capsule["height"] = 1.2;
+	Dictionary cylinder;
+	cylinder["radius"] = 0.4;
+	cylinder["height"] = 0.8;
+	PackedVector3Array octahedron = { Vector3(0.5, 0.3, 0.5), Vector3(-0.5, 0.3, 0.5), Vector3(0.5, 0.3, -0.5), Vector3(-0.5, 0.3, -0.5), Vector3(0.5, -0.3, 0.5), Vector3(-0.5, -0.3, 0.5), Vector3(0.5, -0.3, -0.5), Vector3(-0.5, -0.3, -0.5) };
+	struct Case {
+		const char *name;
+		RID shape;
+		real_t height;
+	};
+	const Case cases[] = {
+		{ "box", world.add_box(Vector3(1, 0.5, 1)), 0.25 },
+		{ "sphere", world.add_sphere(0.5), 0.5 },
+		{ "capsule", world.add_shape(server->capsule_shape_create(), capsule), 0.6 },
+		{ "cylinder", world.add_shape(server->cylinder_shape_create(), cylinder), 0.4 },
+		{ "convex", world.add_shape(server->convex_polygon_shape_create(), octahedron), 0.3 },
+	};
+
+	PackedVector3Array floor_faces = { Vector3(-20, 0, -20), Vector3(20, 0, -20), Vector3(20, 0, 20), Vector3(-20, 0, -20), Vector3(20, 0, 20), Vector3(-20, 0, 20) };
+	Dictionary concave;
+	concave["faces"] = floor_faces;
+	concave["backface_collision"] = false;
+	Dictionary height_map;
+	Vector<real_t> heights;
+	heights.resize_initialized(41 * 41);
+	height_map["width"] = 41;
+	height_map["depth"] = 41;
+	height_map["heights"] = heights;
+	height_map["min_height"] = 0.0;
+	height_map["max_height"] = 0.0;
+	const RID grounds[] = {
+		world.add_shape(server->world_boundary_shape_create(), Plane(0, 1, 0, 0)),
+		world.add_box(Vector3(40, 2, 40)),
+		world.add_shape(server->concave_polygon_shape_create(), concave),
+		world.add_shape(server->heightmap_shape_create(), height_map),
+	};
+
+	LocalVector<RID> bodies;
+	for (int i = 0; i < 4; i++) {
+		// Far apart, except for the infinite plane, which gets its own height.
+		const Vector3 origin(i * 100.0, i == 0 ? -50.0 : 0.0, 0);
+		world.add_body(PS3DE::BODY_MODE_STATIC, grounds[i], origin - Vector3(0, i == 1 ? 1.0 : 0.0, 0));
+		for (int j = 0; j < 5; j++) {
+			bodies.push_back(world.add_body(PS3DE::BODY_MODE_RIGID, cases[j].shape, origin + Vector3(j * 3.0 - 6.0, cases[j].height + 0.05, 0)));
+		}
+	}
+	world.step(120);
+	for (int i = 0; i < 4; i++) {
+		for (int j = 0; j < 5; j++) {
+			INFO("Ground ", i, ", ", cases[j].name);
+			const RID body = bodies[i * 5 + j];
+			CHECK(Math::abs(world.get_position(body).y - (i == 0 ? -50.0 : 0.0) - cases[j].height) < 0.02);
+			CHECK(world.get_velocity(body).length() < 0.05);
+		}
+	}
+}
+
+TEST_CASE("[SuperdexPhysics] Bodies with several shapes behave like one rigid body") {
+	World world;
+	PhysicsServer3D *server = world.server;
+	const RID cube = world.add_box(Vector3(1, 1, 1));
+	const RID welded = world.add_body(PS3DE::BODY_MODE_RIGID, RID(), Vector3(0, 10, 0));
+	server->body_add_shape(welded, cube, Transform3D(Basis(), Vector3(0, 0, 0)));
+	server->body_add_shape(welded, cube, Transform3D(Basis(), Vector3(1, 0, 0)));
+	const RID single = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_box(Vector3(2, 1, 1)), Vector3(0.5, 10, 10));
+	for (const RID &body : { welded, single }) {
+		server->body_set_param(body, PS3DE::BODY_PARAM_MASS, 4.0);
+	}
+	CHECK(server->body_get_direct_state(welded)->get_center_of_mass_local().is_equal_approx(Vector3(0.5, 0, 0)));
+	CHECK(server->body_get_direct_state(welded)->get_inverse_inertia().is_equal_approx(server->body_get_direct_state(single)->get_inverse_inertia()));
+
+	world.step(2);
+	for (const RID &body : { welded, single }) {
+		const Vector3 center = server->body_get_direct_state(body)->get_center_of_mass();
+		server->body_apply_impulse(body, Vector3(0, 0, 4), center + Vector3(1, 0, 0));
+	}
+	world.step(20);
+	CHECK(world.get_velocity(single).z == doctest::Approx(1.0).epsilon(0.001));
+	CHECK(world.get_spin(single).y == doctest::Approx(-4.0 / (4.0 * 5.0 / 12.0)).epsilon(0.05));
+	CHECK(world.get_velocity(welded).distance_to(world.get_velocity(single)) < 0.001);
+	CHECK(world.get_spin(welded).distance_to(world.get_spin(single)) < 0.001);
+	const Vector3 offset = world.get_transform(welded).xform(Vector3(0.5, 0, 0)) - world.get_transform(single).origin;
+	CHECK(offset.distance_to(Vector3(0, 0, -10)) < 0.001);
+
+	// It also has to land on all its shapes.
+	world.add_ground();
+	server->body_set_state(welded, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3(0, 0.55, 0)));
+	server->body_set_state(welded, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3());
+	server->body_set_state(welded, PS3DE::BODY_STATE_ANGULAR_VELOCITY, Vector3());
+	world.step(90);
+	CHECK(Math::abs(world.get_position(welded).y - 0.5) < 0.02);
+	CHECK(world.get_transform(welded).basis.get_column(0).dot(Vector3(1, 0, 0)) > 0.999);
+}
+
+TEST_CASE("[SuperdexPhysics] Forces, gravity scale, damping and custom integration") {
+	World world;
+	PhysicsServer3D *server = world.server;
+	const RID sphere = world.add_sphere(0.5);
+	const auto add = [&](int p_index) {
+		const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, sphere, Vector3(p_index * 5.0, 0, 0));
+		server->body_set_param(body, PS3DE::BODY_PARAM_MASS, 2.0);
+		server->body_set_param(body, PS3DE::BODY_PARAM_GRAVITY_SCALE, 0.0);
+		return body;
+	};
+
+	const RID weightless = add(0);
+	const RID heavy = add(1);
+	server->body_set_param(heavy, PS3DE::BODY_PARAM_GRAVITY_SCALE, 2.0);
+	const RID pushed = add(2);
+	const RID constant = add(3);
+	server->body_set_constant_force(constant, Vector3(4, 0, 0));
+	const RID damped = add(4);
+	server->body_set_param(damped, PS3DE::BODY_PARAM_LINEAR_DAMP, 1.0);
+	server->body_set_state(damped, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3(0, 0, 5));
+	server->body_set_state(damped, PS3DE::BODY_STATE_ANGULAR_VELOCITY, Vector3(0, 3, 0));
+	server->body_set_param(damped, PS3DE::BODY_PARAM_ANGULAR_DAMP, 1.0);
+	const RID custom = add(5);
+	server->body_set_param(custom, PS3DE::BODY_PARAM_GRAVITY_SCALE, 1.0);
+	server->body_set_omit_force_integration(custom, true);
+
+	for (int i = 0; i < 60; i++) {
+		server->body_apply_central_force(pushed, Vector3(0, 6, 0));
+		world.step();
+	}
+	CHECK(world.get_position(weightless) == Vector3());
+	CHECK(world.get_velocity(heavy).y == doctest::Approx(-19.6).epsilon(0.001));
+	CHECK(world.get_velocity(pushed).y == doctest::Approx(3.0).epsilon(0.001));
+	CHECK(world.get_velocity(constant).x == doctest::Approx(2.0).epsilon(0.001));
+	CHECK(world.get_velocity(damped).z == doctest::Approx(5.0 * Math::exp(-1.0)).epsilon(0.03));
+	// Superdex's default integrator slows down rotation a bit by itself.
+	CHECK(world.get_spin(damped).y == doctest::Approx(3.0 * Math::exp(-1.0)).epsilon(0.08));
+	CHECK(world.get_velocity(custom) == Vector3());
+
+	// Forces only last for one tick.
+	world.step(10);
+	CHECK(world.get_velocity(pushed).y == doctest::Approx(3.0).epsilon(0.001));
+}
+
+TEST_CASE("[SuperdexPhysics] Integration method") {
+	real_t spins[2];
+	const int old_method = SuperdexProjectSettings::integration_method;
+	for (int i = 0; i < 2; i++) {
+		SuperdexProjectSettings::integration_method = i;
+		World world;
+		const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, world.add_sphere(0.5));
+		world.server->body_set_state(body, PS3DE::BODY_STATE_ANGULAR_VELOCITY, Vector3(0, 10, 0));
+		world.step(60);
+		spins[i] = world.get_spin(body).y;
+	}
+	SuperdexProjectSettings::integration_method = old_method;
+	MESSAGE("Spin after 1 s: ", spins[0], " with Backward Euler, ", spins[1], " with BDF2");
+	CHECK(spins[1] > spins[0]);
+}
+
+TEST_CASE("[SuperdexPhysics] Collision layers and exceptions") {
+	World world;
+	PhysicsServer3D *server = world.server;
+	const RID ground = world.add_ground();
+	server->body_set_collision_layer(ground, 1);
+	server->body_set_collision_mask(ground, 0);
+	const RID box = world.add_box(Vector3(1, 1, 1));
+
+	const RID collides = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 0.55, 0));
+	const RID other_layer = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(5, 0.55, 0));
+	server->body_set_collision_mask(other_layer, 2);
+	const RID excepted = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(10, 0.55, 0));
+	server->body_add_collision_exception(excepted, ground);
+	world.step(30);
+	CHECK(world.get_position(collides).y > 0.45);
+	CHECK(world.get_position(other_layer).y < 0.0);
+	CHECK(world.get_position(excepted).y < 0.0);
+
+	// Changing shapes recreates the ground, which must keep the exceptions. Removing them works too.
+	server->body_set_shape_transform(ground, 0, Transform3D(Basis(), Vector3(0, -0.001, 0)));
+	for (const RID &body : { other_layer, excepted }) {
+		Transform3D transform = world.get_transform(body);
+		transform.origin.y = 0.55;
+		server->body_set_state(body, PS3DE::BODY_STATE_TRANSFORM, transform);
+		server->body_set_state(body, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3());
+	}
+	server->body_set_collision_mask(other_layer, 1);
+	world.step(30);
+	CHECK(world.get_position(other_layer).y > 0.45);
+	CHECK(world.get_position(excepted).y < 0.0);
+
+	Transform3D transform = world.get_transform(excepted);
+	transform.origin.y = 0.55;
+	server->body_set_state(excepted, PS3DE::BODY_STATE_TRANSFORM, transform);
+	server->body_set_state(excepted, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3());
+	server->body_remove_collision_exception(excepted, ground);
+	world.step(30);
+	CHECK(world.get_position(excepted).y > 0.45);
+}
+
+TEST_CASE("[SuperdexPhysics] Moving platforms and conveyor belts carry bodies") {
+	const int old_substeps = SuperdexProjectSettings::substeps;
+	for (int substeps : { 1, 4 }) {
+		SuperdexProjectSettings::substeps = substeps;
+		World world;
+		PhysicsServer3D *server = world.server;
+		const RID slab = world.add_box(Vector3(10, 1, 10));
+		const RID box = world.add_box(Vector3(1, 1, 1));
+
+		const RID platform = world.add_body(PS3DE::BODY_MODE_KINEMATIC, slab, Vector3(0, -0.5, 0));
+		const RID passenger = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 0.5, 0));
+		const RID belt = world.add_body(PS3DE::BODY_MODE_STATIC, slab, Vector3(0, -0.5, 50));
+		const RID cargo = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 0.5, 50));
+		server->body_set_state(belt, PS3DE::BODY_STATE_LINEAR_VELOCITY, Vector3(1, 0, 0));
+
+		for (int i = 0; i < 120; i++) {
+			server->body_set_state(platform, PS3DE::BODY_STATE_TRANSFORM, Transform3D(Basis(), Vector3((i + 1) * STEP, -0.5, 0)));
+			world.step();
+			if (i == 60) {
+				CHECK(world.get_velocity(platform).x == doctest::Approx(1.0).epsilon(0.01));
+			}
+		}
+		INFO("Substeps: ", substeps);
+		CHECK(world.get_velocity(passenger).x == doctest::Approx(1.0).epsilon(0.05));
+		CHECK(world.get_position(passenger).x > 1.7);
+		CHECK(world.get_velocity(cargo).x == doctest::Approx(1.0).epsilon(0.05));
+		CHECK(world.get_position(belt) == Vector3(0, -0.5, 50));
+
+		// It has to stop too.
+		world.step(60);
+		CHECK(world.get_velocity(passenger).length() < 0.05);
+	}
+	SuperdexProjectSettings::substeps = old_substeps;
+}
+
+TEST_CASE("[SuperdexPhysics] Axis locks") {
+	World world;
+	PhysicsServer3D *server = world.server;
+	const RID box = world.add_box(Vector3(1, 1, 1));
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(1, 5, 0));
+	server->body_set_axis_lock(body, PS3DE::BODY_AXIS_LINEAR_Y, true);
+	const RID upright = world.add_body(PS3DE::BODY_MODE_RIGID_LINEAR, box, Vector3(10, 5, 0));
+	world.step(5);
+	for (const RID &rid : { body, upright }) {
+		server->body_apply_impulse(rid, Vector3(1, 0, 0), Vector3(0, 0.5, 0));
+	}
+	world.step(30);
+	CHECK(world.get_position(body).y == doctest::Approx(5.0).epsilon(0.0001));
+	CHECK(world.get_velocity(body).x == doctest::Approx(1.0).epsilon(0.001));
+	CHECK(world.get_spin(body).z < -1.0);
+	CHECK(world.get_position(upright).y < 4.0);
+	CHECK(world.get_spin(upright).length() < 0.001);
+	CHECK(world.get_transform(upright).basis.is_equal_approx(Basis()));
+
+	server->body_set_axis_lock(body, PS3DE::BODY_AXIS_LINEAR_Y, false);
+	world.step(30);
+	CHECK(world.get_position(body).y < 4.5);
+}
+
+static void count_state_sync(PhysicsDirectBodyState3D *p_state, int64_t p_counter) {
+	(*reinterpret_cast<int *>(p_counter))++;
+}
+
+static void integrate(PhysicsDirectBodyState3D *p_state, const Variant &p_acceleration) {
+	p_state->set_linear_velocity(p_state->get_linear_velocity() + (Vector3)p_acceleration * p_state->get_step());
+}
+
+TEST_CASE("[SuperdexPhysics] Callbacks and sleeping") {
+	World world;
+	PhysicsServer3D *server = world.server;
+	world.add_ground();
+	const RID box = world.add_box(Vector3(1, 1, 1));
+	int syncs = 0;
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(0, 0.5, 0));
+	server->body_set_state_sync_callback(body, callable_mp_static(&count_state_sync).bind((int64_t)&syncs));
+
+	const RID custom = world.add_body(PS3DE::BODY_MODE_RIGID, box, Vector3(20, 20, 0));
+	server->body_set_omit_force_integration(custom, true);
+	server->body_set_force_integration_callback(custom, callable_mp_static(&integrate), Vector3(0, 0, 2));
+	world.step(31);
+	CHECK(syncs == 30);
+	// `get_step` is 0 until the first step finished.
+	CHECK(world.get_velocity(custom).z == doctest::Approx(1.0).epsilon(0.05));
+	CHECK(world.get_velocity(custom).y == 0.0);
+	server->body_set_space(custom, RID());
+
+	world.step(400);
+	CHECK((bool)server->body_get_state(body, PS3DE::BODY_STATE_SLEEPING));
+	CHECK(server->get_process_info(PS3DE::INFO_ACTIVE_OBJECTS) == 0);
+	syncs = 0;
+	world.step(10);
+	CHECK(syncs == 0);
+
+	server->body_apply_central_impulse(body, Vector3(0, 3, 0));
+	CHECK_FALSE((bool)server->body_get_state(body, PS3DE::BODY_STATE_SLEEPING));
+	world.step(5);
+	CHECK(world.get_position(body).y > 0.6);
+}
+
+TEST_CASE("[SuperdexPhysics] Concave dynamic bodies collide with their actual shape") {
+	// A square ring that drops over a post.
+	World world;
+	PhysicsServer3D *server = world.server;
+	world.add_ground();
+	PackedVector3Array faces;
+	const auto add_quad = [&](const Vector3 &a, const Vector3 &b, const Vector3 &c, const Vector3 &d) {
+		for (const Vector3 &vertex : { a, b, c, a, c, d }) {
+			faces.push_back(vertex);
+		}
+	};
+	const Vector3 corners[4] = { Vector3(1, 0, 1), Vector3(1, 0, -1), Vector3(-1, 0, -1), Vector3(-1, 0, 1) };
+	for (int i = 0; i < 4; i++) {
+		const Vector3 up(0, 0.2, 0);
+		const Vector3 o0 = corners[i];
+		const Vector3 o1 = corners[(i + 1) % 4];
+		const Vector3 i0 = o0 * 0.5;
+		const Vector3 i1 = o1 * 0.5;
+		// Godot's front faces are clockwise.
+		add_quad(o0 + up, i0 + up, i1 + up, o1 + up);
+		add_quad(o0 - up, o1 - up, i1 - up, i0 - up);
+		add_quad(o0 - up, o0 + up, o1 + up, o1 - up);
+		add_quad(i0 - up, i1 - up, i1 + up, i0 + up);
+	}
+	Dictionary data;
+	data["faces"] = faces;
+	data["backface_collision"] = false;
+	const RID ring_shape = world.add_shape(server->concave_polygon_shape_create(), data);
+	world.add_body(PS3DE::BODY_MODE_STATIC, world.add_box(Vector3(0.6, 2, 0.6)), Vector3(0, 1, 0));
+	const RID ring = world.add_body(PS3DE::BODY_MODE_RIGID, ring_shape, Vector3(0, 2.5, 0));
+	CHECK(server->body_get_direct_state(ring)->get_center_of_mass_local().length() < 0.001);
+	world.step(120);
+	CHECK(Math::abs(world.get_position(ring).y - 0.2) < 0.03);
+}
+
+// These need Superdex's headers, which don't mix with the ones above.
+PackedByteArray make_box_model(const Vector3 &p_size);
+uint32_t get_sdf_bake_count();
+
+TEST_CASE("[SuperdexPhysics] Models keep their baked SDF and collide with it") {
+	World world;
+	PhysicsServer3D *server = world.server;
+	world.add_ground();
+	const RID shape = world.add_shape(server->custom_shape_create(), make_box_model(Vector3(1, 0.5, 1)));
+	const uint32_t bake_count = get_sdf_bake_count();
+
+	const RID body = world.add_body(PS3DE::BODY_MODE_RIGID, shape, Vector3(0, 0.3, 0));
+	const RID scaled = world.add_body(PS3DE::BODY_MODE_RIGID, RID(), Vector3(5, 0.6, 0));
+	server->body_add_shape(scaled, shape, Transform3D(Basis::from_scale(Vector3(2, 2, 2))));
+	world.step(90);
+	CHECK(Math::abs(world.get_position(body).y - 0.25) < 0.02);
+	CHECK(Math::abs(world.get_position(scaled).y - 0.5) < 0.02);
+	CHECK(get_sdf_bake_count() == bake_count);
+
+	const RID stretched = world.add_body(PS3DE::BODY_MODE_RIGID, RID(), Vector3(10, 0.8, 0));
+	server->body_add_shape(stretched, shape, Transform3D(Basis::from_scale(Vector3(1, 3, 1))));
+	world.step(90);
+	CHECK(Math::abs(world.get_position(stretched).y - 0.75) < 0.02);
+	CHECK(get_sdf_bake_count() == bake_count + 1);
+}
+
+TEST_CASE("[SceneTree][SuperdexPhysics] Baked model from a Godot mesh") {
+	// Different along each axis, to check the order of the grid.
+	const Vector3 half(0.5, 1.0, 0.25);
+	Ref<BoxMesh> box;
+	box.instantiate();
+	box->set_size(half * 2.0);
+	Ref<SuperdexModel> model;
+	model.instantiate();
+	CHECK(model->get_element_type() == SuperdexModel::ELEMENT_NONE);
+	REQUIRE(model->create_from_mesh(box) == OK);
+	CHECK(model->get_element_type() == SuperdexModel::ELEMENT_TRIANGLES);
+	CHECK(model->get_aabb().is_equal_approx(AABB(-half, half * 2.0)));
+
+	const auto check_sdf_surface = [&](const Vector3 &p_half) {
+		const PackedVector3Array surface = model->get_sdf_surface_faces();
+		REQUIRE(surface.size() > 0);
+		AABB aabb(surface[0], Vector3());
+		bool outward = true;
+		for (int i = 0; i < surface.size(); i += 3) {
+			for (int j = 0; j < 3; j++) {
+				aabb.expand_to(surface[i + j]);
+			}
+			// Around a box, a clockwise triangle's normal points away from the center.
+			const Plane plane(surface[i], surface[i + 1], surface[i + 2]);
+			outward &= plane.d > -0.001;
+		}
+		CHECK(outward);
+		CHECK((aabb.size - p_half * 2.0).length() < 0.05);
+		CHECK(aabb.get_center().length() < 0.02);
+	};
+	check_sdf_surface(half);
+
+	const String path = TestUtils::get_temp_path("box.mochi.h5");
+	REQUIRE(model->save_file(path) == OK);
+	const uint32_t bake_count = get_sdf_bake_count();
+	REQUIRE(model->load_file(path, true) == OK);
+	CHECK(model->has_sdf());
+	CHECK(get_sdf_bake_count() == bake_count);
+	const Vector3 rotated(half.x, half.z, half.y);
+	CHECK((model->get_aabb().size - rotated * 2.0).length() < 0.001);
+	check_sdf_surface(rotated);
+
+	Ref<SuperdexSDFShape3D> shape;
+	shape.instantiate();
+	shape->set_model(model);
+	CHECK(shape->get_enclosing_radius() == doctest::Approx(half.length()).epsilon(0.001));
 }
 
 } // namespace TestSuperdexPhysics

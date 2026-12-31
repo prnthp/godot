@@ -2859,6 +2859,16 @@
 			Number of solver velocity iterations. The greater the number of iterations, the more accurate the simulation will be, at the cost of CPU performance.
 			[b]Note:[/b] This needs to be at least [code]2[/code] in order for friction to work, as friction is applied using the non-penetration impulse from the previous iteration.
 		</member>
+		<member name="physics/superdex_physics_3d/simulation/async_stepping" type="bool" setter="" getter="" default="true">
+			If [code]true[/code], a physics tick never waits for Superdex. If a step takes longer than a tick, the simulation slows down, but the frame rate doesn't. If a step finishes in time, the results are the same either way.
+			If [code]false[/code], a physics tick waits until the previous step is done. Use this if the simulation must advance by the same amount in every tick, for example to train a robot faster than real time. It's always off while recording with Movie Maker mode.
+		</member>
+		<member name="physics/superdex_physics_3d/simulation/integration_method" type="int" setter="" getter="" default="0">
+			The numerical method that Superdex uses to advance the simulation. Backward Euler is the most stable, but it slows down fast rotation noticeably: something that spins freely at 10 radians per second loses half its speed in one second. The other methods lose less, and so do more [member physics/superdex_physics_3d/simulation/substeps].
+		</member>
+		<member name="physics/superdex_physics_3d/simulation/substeps" type="int" setter="" getter="" default="1">
+			The number of simulation steps per physics tick. More steps make contacts stiffer and more accurate, at the cost of performance. Small or fast objects such as the parts of a gripper may need them.
+		</member>
 		<member name="rendering/2d/batching/item_buffer_size" type="int" setter="" getter="" default="16384">
 			Maximum number of canvas item commands that can be batched into a single draw call.
 		</member>
